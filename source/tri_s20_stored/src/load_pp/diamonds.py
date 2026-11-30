@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Diamonds]
-# Ver: 01.c.20261118    By: IWATA,Y.'s Agent AI
-# Mod: キャッシュを utl.load_or_create_cache に変更（pyarrow が無い環境では pickle で保存する）
+# Ver: 01.d.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
 seaborn の diamonds（ダイヤの価格と属性）を読み、分析に使えるデータと列定義にする（工業製品の回帰の例）
 
@@ -82,16 +82,16 @@ def _10_preprocess(df_raw: pd.DataFrame) -> "tuple[pd.DataFrame, dict]":
     print(f"df.head=\n{df.head()}", flush=True)##
 
     col_def = {
-        "0": ["carat"  , "float", "numetory", "explanatory", "重さ（カラット）"],
-        "1": ["cut"    , "str"  , "category", "explanatory", "カットの品質（Fair, Good, Very Good, Premium, Ideal）"],
-        "2": ["color"  , "str"  , "category", "explanatory", "色（D が最良 ～ J が最低）"],
-        "3": ["clarity", "str"  , "category", "explanatory", "透明度（I1 が最低 ～ IF が最良）"],
-        "4": ["depth"  , "float", "numetory", "explanatory", "深さの比率（%）＝ z / mean(x, y)"],
-        "5": ["table"  , "float", "numetory", "explanatory", "テーブル幅の比率（%）＝ 上面の幅 / 最も広い部分の幅"],
-        "6": ["price"  , "int"  , "numetory", "objective"  , "価格（米ドル）"],
-        "7": ["x"      , "float", "numetory", "explanatory", "長さ（mm）"],
-        "8": ["y"      , "float", "numetory", "explanatory", "幅（mm）"],
-        "9": ["z"      , "float", "numetory", "explanatory", "高さ（mm）"],
+        "0": ["carat"  , "float", "numeric",     "explanatory", "重さ（カラット）"],
+        "1": ["cut"    , "str"  , "categorical", "explanatory", "カットの品質（Fair, Good, Very Good, Premium, Ideal）"],
+        "2": ["color"  , "str"  , "categorical", "explanatory", "色（D が最良 ～ J が最低）"],
+        "3": ["clarity", "str"  , "categorical", "explanatory", "透明度（I1 が最低 ～ IF が最良）"],
+        "4": ["depth"  , "float", "numeric",     "explanatory", "深さの比率（%）＝ z / mean(x, y)"],
+        "5": ["table"  , "float", "numeric",     "explanatory", "テーブル幅の比率（%）＝ 上面の幅 / 最も広い部分の幅"],
+        "6": ["price"  , "int"  , "numeric",     "objective"  , "価格（米ドル）"],
+        "7": ["x"      , "float", "numeric",     "explanatory", "長さ（mm）"],
+        "8": ["y"      , "float", "numeric",     "explanatory", "幅（mm）"],
+        "9": ["z"      , "float", "numeric",     "explanatory", "高さ（mm）"],
     }
 
     print("col_def=", flush=True)

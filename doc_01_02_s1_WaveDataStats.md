@@ -1,8 +1,8 @@
 # Tri-On-Edge 波形統計量の算出と設定ガイド
 
-- Ver: 01.g.20261025
-- By: IWATA, Y.'s Agent AI
-- Mod: seg_id・seg_ts・seg_ts_start・seg_ts_end の時刻の決まり方（Find の取得時刻、渡されなければ Stream Core の受信時刻）を追記
+- Ver: 01.h.20261130
+- By: IWATA,Y.'s Agent AI
+- Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 
 ---
 
@@ -204,7 +204,7 @@
 
 - `column_register_map` と同じ `index` で対応させること
 - `dtype`：`"float"` / `"int"` / `"str"` / `"time"`
-- `role`：`"key"` / `"numetory"` / `"category"`
+- `role`：`"key"` / `"numeric"` / `"categorical"`
 - `var_type`：`"key"` / `"explanatory"` / `"objective"`
 
 　`out_coldef` は起動時に `save_dir` 配下へ JSON ファイルとして保存される。サーバー側はこのファイルを読み込んでスキーマを構成できる。
@@ -232,15 +232,15 @@
     "8":  [2,  "n_null"]
 },
 "out_coldef": {
-    "0":  ["Seg_Len",   "int",   "numetory", "explanatory", "区間長"],
-    "1":  ["Sin_mean",  "float", "numetory", "explanatory", "平均値＿全区間"],
-    "2":  ["Sin_med",   "float", "numetory", "explanatory", "中央値＿全区間"],
-    "3":  ["Sin_min",   "float", "numetory", "explanatory", "最小値＿全区間"],
-    "4":  ["Sin_max",   "float", "numetory", "explanatory", "最大値＿全区間"],
-    "5":  ["Sin_range", "float", "numetory", "explanatory", "範囲＿全区間"],
-    "6":  ["Sin_std",   "float", "numetory", "explanatory", "標準偏差＿全区間"],
-    "7":  ["Sin_count", "int",   "numetory", "explanatory", "有効件数＿全区間"],
-    "8":  ["Sin_n_null","int",   "numetory", "explanatory", "Null件数＿全区間"]
+    "0":  ["Seg_Len",   "int",   "numeric",  "explanatory", "区間長"],
+    "1":  ["Sin_mean",  "float", "numeric",  "explanatory", "平均値＿全区間"],
+    "2":  ["Sin_med",   "float", "numeric",  "explanatory", "中央値＿全区間"],
+    "3":  ["Sin_min",   "float", "numeric",  "explanatory", "最小値＿全区間"],
+    "4":  ["Sin_max",   "float", "numeric",  "explanatory", "最大値＿全区間"],
+    "5":  ["Sin_range", "float", "numeric",  "explanatory", "範囲＿全区間"],
+    "6":  ["Sin_std",   "float", "numeric",  "explanatory", "標準偏差＿全区間"],
+    "7":  ["Sin_count", "int",   "numeric",  "explanatory", "有効件数＿全区間"],
+    "8":  ["Sin_n_null","int",   "numeric",  "explanatory", "Null件数＿全区間"]
 }
 ```
 
@@ -258,12 +258,12 @@
     "5":  [2,  "sig_l",  3]
 },
 "out_coldef": {
-    "0":  ["Sin_P25",   "float", "numetory", "explanatory", "第１四分位"],
-    "1":  ["Sin_med",   "float", "numetory", "explanatory", "中央値"],
-    "2":  ["Sin_P75",   "float", "numetory", "explanatory", "第３四分位"],
-    "3":  ["Sin_iqr",   "float", "numetory", "explanatory", "IQR"],
-    "4":  ["Sin_sig_u", "float", "numetory", "explanatory", "上方３σ"],
-    "5":  ["Sin_sig_l", "float", "numetory", "explanatory", "下方３σ"]
+    "0":  ["Sin_P25",   "float", "numeric",  "explanatory", "第１四分位"],
+    "1":  ["Sin_med",   "float", "numeric",  "explanatory", "中央値"],
+    "2":  ["Sin_P75",   "float", "numeric",  "explanatory", "第３四分位"],
+    "3":  ["Sin_iqr",   "float", "numeric",  "explanatory", "IQR"],
+    "4":  ["Sin_sig_u", "float", "numeric",  "explanatory", "上方３σ"],
+    "5":  ["Sin_sig_l", "float", "numeric",  "explanatory", "下方３σ"]
 }
 ```
 
@@ -280,11 +280,11 @@
     "4":  [2,  "nth",  [0.5, 1.0], 1]
 },
 "out_coldef": {
-    "0":  ["Sin_mean_rise",    "float", "numetory", "explanatory", "平均値＿立上り30%"],
-    "1":  ["Sin_std_rise",     "float", "numetory", "explanatory", "標準偏差＿立上り30%"],
-    "2":  ["Sin_mean_steady",  "float", "numetory", "explanatory", "平均値＿定常50%"],
-    "3":  ["Sin_std_steady",   "float", "numetory", "explanatory", "標準偏差＿定常50%"],
-    "4":  ["Sin_steady_start", "float", "numetory", "explanatory", "定常区間先頭値"]
+    "0":  ["Sin_mean_rise",    "float", "numeric",  "explanatory", "平均値＿立上り30%"],
+    "1":  ["Sin_std_rise",     "float", "numeric",  "explanatory", "標準偏差＿立上り30%"],
+    "2":  ["Sin_mean_steady",  "float", "numeric",  "explanatory", "平均値＿定常50%"],
+    "3":  ["Sin_std_steady",   "float", "numeric",  "explanatory", "標準偏差＿定常50%"],
+    "4":  ["Sin_steady_start", "float", "numeric",  "explanatory", "定常区間先頭値"]
 }
 ```
 
@@ -301,11 +301,11 @@
     "4":  [5,  "mean"]
 },
 "out_coldef": {
-    "0":  ["LOT_first", "str",   "key",      "key",         "LOT＿先頭行"],
-    "1":  ["LOT_last",  "str",   "key",      "key",         "LOT＿最終行"],
-    "2":  ["LOT_mode",  "str",   "key",      "key",         "LOT＿最頻値"],
-    "3":  ["CL_mode",   "int",   "category", "objective",   "クラス＿最頻値"],
-    "4":  ["CL_mean",   "float", "category", "objective",   "クラス＿平均"]
+    "0":  ["LOT_first", "str",   "key",         "key",         "LOT＿先頭行"],
+    "1":  ["LOT_last",  "str",   "key",         "key",         "LOT＿最終行"],
+    "2":  ["LOT_mode",  "str",   "key",         "key",         "LOT＿最頻値"],
+    "3":  ["CL_mode",   "int",   "categorical", "objective",   "クラス＿最頻値"],
+    "4":  ["CL_mean",   "float", "categorical", "objective",   "クラス＿平均"]
 }
 ```
 
@@ -334,7 +334,7 @@
 | 異常検知・管理図 | パターンB（分布確認）+ パターンA |
 | 工程の挙動理解 | パターンC（区間別比較） |
 | トレーサビリティ | パターンD（カテゴリ列） |
-| MT法・機械学習 | パターンA〜C を組み合わせ、`numetory`/`explanatory` 列を特徴量に |
+| MT法・機械学習 | パターンA〜C を組み合わせ、`numeric`/`explanatory` 列を特徴量に |
 
 
 以上

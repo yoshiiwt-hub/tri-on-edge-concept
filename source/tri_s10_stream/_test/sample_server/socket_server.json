@@ -29,11 +29,11 @@
 
     , "##": "■ カラム定義（2要素目の dtype だけを使う: time（文字列扱い）| str | int | float）"
     , "column": {
-          "0": ["Timestamp", "time" , "key"     , "key"        , "データ発生時の時刻"]
-        , "1": ["LOT"      , "str"  , "key"     , "key"        , "製造id"]
-        , "2": ["Sin"      , "float", "numetory", "explanatory", "疑似波形（sin）"]
-        , "3": ["Cos"      , "float", "numetory", "explanatory", "疑似波形（cos）"]
-        , "4": ["Tan"      , "float", "numetory", "explanatory", "疑似波形（tan）"]
-        , "5": ["CL"       , "int"  , "category", "objective"  , "正常／異常"]
+          "0": ["Timestamp", "time" , "key"        , "key"        , "データ発生時の時刻"]
+        , "1": ["LOT"      , "str"  , "key"        , "key"        , "製造id"]
+        , "2": ["Sin"      , "float", "numeric"    , "explanatory", "疑似波形（sin）"]
+        , "3": ["Cos"      , "float", "numeric"    , "explanatory", "疑似波形（cos）"]
+        , "4": ["Tan"      , "float", "numeric"    , "explanatory", "疑似波形（tan）"]
+        , "5": ["CL"       , "int"  , "categorical", "objective"  , "正常／異常"]
     }
 }

@@ -4,8 +4,8 @@
 """
 ########################################
 # EDA Interactive Visualizer
-# Ver: 01.i.20261128    By: IWATA,Y.'s Agent AI
-# Mod: 不要になったコメント（IS_WAVE で切り替えていた頃の名残り）を削除。動作は変えない
+# Ver: 01.j.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）。role が key / numeric / categorical 以外の列があれば止める
 ########################################
 データの傾向・関係・波形の重なりを、拡大・絞り込みのできる対話的なグラフ（Plotly）で確かめる
 
@@ -16,7 +16,7 @@ _prepare_wave_columns  # Stream のセグメントの列（seg_id / seg_ind）�
 
 位置づけ: グラフの生成そのものは tri_s29_eda_vz_ui（旧 AnalyzeFunctionsVZ_UI）が受け持ち、このモジュールは col_def から引数を組み立てて呼び出す。画像・Excel のレポートは tri_s21_eda_viz_static を使う。
 設計意図: col_def の role / var_type から引数を自動で組み立て、データセットごとにグラフの設定を書かなくて済むようにする。1つのグラフの生成に失敗しても、残りのグラフは作り続ける。
-前提・制約: col_def の role は key / numetory / category、var_type は key / explanatory / objective。目的変数（objective）が無いと、正しく描けないグラフがある。online（その場で表示）はブラウザ等の表示環境が必要。
+前提・制約: col_def の role は key / numeric / categorical（それ以外は止める）、var_type は key / explanatory / objective。目的変数（objective）が無いと、正しく描けないグラフがある。online（その場で表示）はブラウザ等の表示環境が必要。
 """
 MODULE_NAME = "Eda_Interactive"
 
@@ -47,13 +47,16 @@ def _parse_col_def(
     tri_s21_eda_viz_static の _parse_col_def() と同じロジック
     （目的変数の role による target_is 判定は gen_interact_* 側では不要なため省いている）。
     Mod: 2026.08.09    By: IWATA,Y.
+    Mod: 2026.11.30    By: IWATA,Y.'s Agent AI（col_def の role の語を numeric / categorical に変更（旧 numetory / category）。知らない role があれば止める）
 
     Returns:
         featurename : explanatory列の列名リスト（本モジュールでは参考情報。gen_interact_*には未使用）
         targetname  : objective列の列名（1つのみ想定。複数ある場合は最初の1つを使う）
-        IsQualittv  : role="category" の列名リスト
-        IsQuanttv   : role="numetory" の列名リスト
+        IsQualittv  : role="categorical" の列名リスト
+        IsQuanttv   : role="numeric" の列名リスト
     """
+    utl.check_col_def_role(col_def)   # 知らない role の列が黙って対象外にならないよう、先に止める
+
     featurename: List[str] = []
     targetname:  Optional[str] = None
     IsQualittv:  List[str] = []
@@ -63,9 +66,9 @@ def _parse_col_def(
         entry = col_def[k]
         name, role, var_type = entry[0], entry[2], entry[3]
 
-        if role == "category":
+        if role == "categorical":
             IsQualittv.append(name)
-        elif role == "numetory":
+        elif role == "numeric":
             IsQuanttv.append(name)
         # role == "key" は可視化対象外
 

@@ -4,8 +4,8 @@
 """
 ########################################
 # Stats Calculation & Excel Export
-# Ver: 01.d.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string を削除。動作は変えない）
+# Ver: 01.e.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）。role が key / numeric / categorical 以外の列があれば止める
 ########################################
 データの全体像をつかむための統計表（質的・量的の統計量・相関・主成分）を、Excel にまとめる
 
@@ -15,7 +15,7 @@ calc_stats        # 質的変数・量的変数の統計量と相関を求める
 save_stats_excel  # 統計量をシートに分けて Excel に保存する（相関は色分けする）。
 
 位置づけ: EDA のうち、数値の表で全体像をつかむ部分を受け持つ。グラフは tri_s21_eda_viz_interact / tri_s21_eda_viz_static が受け持つ。
-設計意図: 質的変数・量的変数の区別を col_def の role（category / numetory）から決め、データセットごとに対象の列を指定しなくて済むようにする（key の列は対象外）。
+設計意図: 質的変数・量的変数の区別を col_def の role（categorical / numeric）から決め、データセットごとに対象の列を指定しなくて済むようにする（key の列は対象外）。
 """
 MODULE_NAME = "Profiler"
 
@@ -51,15 +51,18 @@ import tri_s29_util as utl
 def _split_qualtv_quanttv(col_def: Dict[str, Any]) -> Tuple[List[str], List[str]]:
     """
     col_def の num/cat（3番目の要素）から質的変数(ISQUALTV)・量的変数(ISQUANTV)を判定する。
-    "category" -> 質的変数 / "numetory" -> 量的変数 / "key" -> 対象外（識別子等のため統計対象にしない）
+    "categorical" -> 質的変数 / "numeric" -> 量的変数 / "key" -> 対象外（識別子等のため統計対象にしない）
+    それ以外の値（旧来の numetory / category を含む）があれば止める（utl.check_col_def_role）
+    Mod: 2026.11.30    By: IWATA,Y.'s Agent AI（col_def の role の語を numeric / categorical に変更（旧 numetory / category））
     """
+    utl.check_col_def_role(col_def)
     isqualtv: List[str] = []
     isquanttv: List[str] = []
     for idx in sorted(col_def.keys(), key=lambda k: int(k)):
         name, num_cat = col_def[idx][0], col_def[idx][2]
-        if num_cat == "category":
+        if num_cat == "categorical":
             isqualtv.append(name)
-        elif num_cat == "numetory":
+        elif num_cat == "numeric":
             isquanttv.append(name)
         # "key" は対象外（識別子・タイムスタンプ等）
     return isqualtv, isquanttv
@@ -101,7 +104,7 @@ def ORG__check_df(df: pd.DataFrame, col_def: Dict[str, Any]) -> pd.DataFrame:
 
 def count_unique_qualtv(df: pd.DataFrame, col_def: Dict[str, Any]) -> pd.DataFrame:
     """
-    質的変数（"category"）のみを対象に、値ごとの出現回数を算出する
+    質的変数（"categorical"）のみを対象に、値ごとの出現回数を算出する
     Mod: 2026.07.19    By: IWATA,Y.（AnalyzeFunctionsDT.py の CNT_UNQ を移植、対象を質的変数のみに限定）
     Returns:
         列: col_name, value, count（valueは"..."で囲んだ文字列表記）

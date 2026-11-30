@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Guard Band Learning Data]
-# Ver: 01.f.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string を削除。動作は変えない）
+# Ver: 01.g.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
 Stream が保存したセグメントの CSV を読み、分析・学習に使えるデータと列定義にする（Sin_wave のデータセット）
 
@@ -92,12 +92,12 @@ def _10_preprocess(df_raw: pd.DataFrame, header_row: List[str]) -> "tuple[pd.Dat
         "2": ["seg_ts"    , "time", "key", "key", "Timestamp When Data Collected"] ,
         "3": ["seg_status", "int" , "key", "key", "Segment Process Status"] ,
         
-        "4": ["Timestamp", "time" , "key"     , "key"        , "データ発生時の時刻"] ,
-        "5": ["LOT"      , "str"  , "key"     , "key"        , "製造id"] ,
-        "6": ["Sin"      , "float", "numetory", "explanatory", "軸１トルク電流値（単位：Ｎ・ｍ／Ａ)）"] ,
-        "7": ["Cos"      , "float", "numetory", "explanatory", "押出速度（単位：ｍｍ／ｓｅｃ）"] ,
-        "8": ["Tan"      , "float", "numetory", "explanatory", "機内温度（単位：℃）"] ,
-        "9": ["CL"       , "int"  , "category", "objective"  , "正常／異常"] ,
+        "4": ["Timestamp", "time" , "key"        , "key"        , "データ発生時の時刻"] ,
+        "5": ["LOT"      , "str"  , "key"        , "key"        , "製造id"] ,
+        "6": ["Sin"      , "float", "numeric"    , "explanatory", "軸１トルク電流値（単位：Ｎ・ｍ／Ａ)）"] ,
+        "7": ["Cos"      , "float", "numeric"    , "explanatory", "押出速度（単位：ｍｍ／ｓｅｃ）"] ,
+        "8": ["Tan"      , "float", "numeric"    , "explanatory", "機内温度（単位：℃）"] ,
+        "9": ["CL"       , "int"  , "categorical", "objective"  , "正常／異常"] ,
         
         "10": ["dev_name"   , "str" , "key", "key", "dev_name"] ,
         "11": ["dev_ip"     , "str" , "key", "key", "dev_ip"] ,
@@ -149,14 +149,14 @@ def _default_stat_register_map() -> "tuple[dict, dict]":
         for kind in stat_kinds:
             column_register_map[str(idx)] = [src_idx, kind]
             out_coldef[str(idx)] = [
-                f"{col_name}_{kind}", "float", "numetory", "explanatory",
+                f"{col_name}_{kind}", "float", "numeric",  "explanatory",
                 f"{col_name}の{kind}（セグメント内）"
             ]
             idx += 1
 
     # 目的変数(CL)・LOT（いずれもセグメント内では一定値の想定）は mode（最頻値）で代表値を取る
     column_register_map[str(idx)] = [9, "mode"]
-    out_coldef[str(idx)] = ["CL", "int", "category", "objective", "正常／異常"]
+    out_coldef[str(idx)] = ["CL", "int", "categorical", "objective", "正常／異常"]
     idx += 1
 
     column_register_map[str(idx)] = [5, "mode"]
@@ -220,25 +220,25 @@ def load_data(
     }
     
     out_coldef = {
-          "0":  ["Seg_Len",              "int",   "numetory", "explanatory", "区間長"]
-        , "1":  ["Sin_mean",             "float", "numetory", "explanatory", "平均＿全区間"]
-        , "2":  ["Sin_mean_025_075",     "float", "numetory", "explanatory", "平均＿25～75％区間"]
-        , "3":  ["Sin_med",              "float", "numetory", "explanatory", "中央値＿全区間"]
-        , "4":  ["Sin_min",              "float", "numetory", "explanatory", "最小値＿全区間"]
-        , "5":  ["Sin_max",              "float", "numetory", "explanatory", "最大値＿全区間"]
-        , "6":  ["Sin_range",            "float", "numetory", "explanatory", "範囲＿全区間"]
-        , "7":  ["Sin_std",              "float", "numetory", "explanatory", "標準偏差＿全区間"]
-        , "8":  ["Sin_count",            "int",   "numetory", "explanatory", "個数＿全区間"]
-        , "9":  ["Sin_n_null",           "int",   "numetory", "explanatory", "Null数＿全区間"]
-        , "10": ["Sin_pertl_25",         "float", "numetory", "explanatory", "第１四分位＿全区間"]
-        , "11": ["Sin_pertl_75",         "float", "numetory", "explanatory", "第３四分位＿全区間"]
-        , "12": ["Sin_iqr",              "float", "numetory", "explanatory", "IQR＿全区間"]
-        , "13": ["Sin_sig_u",            "float", "numetory", "explanatory", "上方３σ＿全区間"]
-        , "14": ["Sin_sig_l",            "float", "numetory", "explanatory", "下方３σ＿全区間"]
-        , "15": ["LOT_mode",             "str",   "category", "explanatory",    "最頻値＿全区間"]
-        , "16": ["LOT_first",            "str",   "category", "explanatory",    "最初行＿全区間"]
-        , "17": ["LOT_last",             "str",   "category", "explanatory",    "最終行＿全区間"]
-        , "18": ["LOT_nth_025_075_10",   "str",   "category", "explanatory",    "１０行目＿25～75％区間"]
+          "0":  ["Seg_Len",              "int",   "numeric",     "explanatory", "区間長"]
+        , "1":  ["Sin_mean",             "float", "numeric",     "explanatory", "平均＿全区間"]
+        , "2":  ["Sin_mean_025_075",     "float", "numeric",     "explanatory", "平均＿25～75％区間"]
+        , "3":  ["Sin_med",              "float", "numeric",     "explanatory", "中央値＿全区間"]
+        , "4":  ["Sin_min",              "float", "numeric",     "explanatory", "最小値＿全区間"]
+        , "5":  ["Sin_max",              "float", "numeric",     "explanatory", "最大値＿全区間"]
+        , "6":  ["Sin_range",            "float", "numeric",     "explanatory", "範囲＿全区間"]
+        , "7":  ["Sin_std",              "float", "numeric",     "explanatory", "標準偏差＿全区間"]
+        , "8":  ["Sin_count",            "int",   "numeric",     "explanatory", "個数＿全区間"]
+        , "9":  ["Sin_n_null",           "int",   "numeric",     "explanatory", "Null数＿全区間"]
+        , "10": ["Sin_pertl_25",         "float", "numeric",     "explanatory", "第１四分位＿全区間"]
+        , "11": ["Sin_pertl_75",         "float", "numeric",     "explanatory", "第３四分位＿全区間"]
+        , "12": ["Sin_iqr",              "float", "numeric",     "explanatory", "IQR＿全区間"]
+        , "13": ["Sin_sig_u",            "float", "numeric",     "explanatory", "上方３σ＿全区間"]
+        , "14": ["Sin_sig_l",            "float", "numeric",     "explanatory", "下方３σ＿全区間"]
+        , "15": ["LOT_mode",             "str",   "categorical", "explanatory",    "最頻値＿全区間"]
+        , "16": ["LOT_first",            "str",   "categorical", "explanatory",    "最初行＿全区間"]
+        , "17": ["LOT_last",             "str",   "categorical", "explanatory",    "最終行＿全区間"]
+        , "18": ["LOT_nth_025_075_10",   "str",   "categorical", "explanatory",    "１０行目＿25～75％区間"]
     }'''
     
     if column_register_map is None or out_coldef is None:

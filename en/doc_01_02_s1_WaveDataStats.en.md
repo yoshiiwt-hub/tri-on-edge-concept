@@ -1,8 +1,8 @@
 # Tri-On-Edge Waveform Statistics Calculation and Configuration Guide
 
-- Ver: 01.f.20261025
-- By: IWATA, Y.'s Agent AI
-- Mod: Synced with the Japanese edition 01.g. Added how the times of seg_id / seg_ts / seg_ts_start / seg_ts_end are determined (the acquisition time from Find, or the time Stream Core received the record if Find does not pass one)
+- Ver: 01.g.20261130
+- By: IWATA,Y.'s Agent AI
+- Mod: Synced with the Japanese edition 01.h. Renamed the col_def role values to numeric / categorical (formerly numetory / category)
 
 ---
 
@@ -204,7 +204,7 @@ Written in the `act_trigger` section of `trigger_setting_02.json`.
 
 - Must correspond to the same `index` as `column_register_map`
 - `dtype`: `"float"` / `"int"` / `"str"` / `"time"`
-- `role`: `"key"` / `"numetory"` / `"category"`
+- `role`: `"key"` / `"numeric"` / `"categorical"`
 - `var_type`: `"key"` / `"explanatory"` / `"objective"`
 
 　`out_coldef` is saved as a JSON file under `save_dir` at startup. The server side can read this file to construct the schema.
@@ -232,15 +232,15 @@ Scenario: "Calculate the main statistics over the entire range."
     "8":  [2,  "n_null"]
 },
 "out_coldef": {
-    "0":  ["Seg_Len",   "int",   "numetory", "explanatory", "区間長"],
-    "1":  ["Sin_mean",  "float", "numetory", "explanatory", "平均値＿全区間"],
-    "2":  ["Sin_med",   "float", "numetory", "explanatory", "中央値＿全区間"],
-    "3":  ["Sin_min",   "float", "numetory", "explanatory", "最小値＿全区間"],
-    "4":  ["Sin_max",   "float", "numetory", "explanatory", "最大値＿全区間"],
-    "5":  ["Sin_range", "float", "numetory", "explanatory", "範囲＿全区間"],
-    "6":  ["Sin_std",   "float", "numetory", "explanatory", "標準偏差＿全区間"],
-    "7":  ["Sin_count", "int",   "numetory", "explanatory", "有効件数＿全区間"],
-    "8":  ["Sin_n_null","int",   "numetory", "explanatory", "Null件数＿全区間"]
+    "0":  ["Seg_Len",   "int",   "numeric",  "explanatory", "区間長"],
+    "1":  ["Sin_mean",  "float", "numeric",  "explanatory", "平均値＿全区間"],
+    "2":  ["Sin_med",   "float", "numeric",  "explanatory", "中央値＿全区間"],
+    "3":  ["Sin_min",   "float", "numeric",  "explanatory", "最小値＿全区間"],
+    "4":  ["Sin_max",   "float", "numeric",  "explanatory", "最大値＿全区間"],
+    "5":  ["Sin_range", "float", "numeric",  "explanatory", "範囲＿全区間"],
+    "6":  ["Sin_std",   "float", "numeric",  "explanatory", "標準偏差＿全区間"],
+    "7":  ["Sin_count", "int",   "numeric",  "explanatory", "有効件数＿全区間"],
+    "8":  ["Sin_n_null","int",   "numeric",  "explanatory", "Null件数＿全区間"]
 }
 ```
 
@@ -258,12 +258,12 @@ Scenario: "Understand the shape of the distribution and detect outliers using pe
     "5":  [2,  "sig_l",  3]
 },
 "out_coldef": {
-    "0":  ["Sin_P25",   "float", "numetory", "explanatory", "第１四分位"],
-    "1":  ["Sin_med",   "float", "numetory", "explanatory", "中央値"],
-    "2":  ["Sin_P75",   "float", "numetory", "explanatory", "第３四分位"],
-    "3":  ["Sin_iqr",   "float", "numetory", "explanatory", "IQR"],
-    "4":  ["Sin_sig_u", "float", "numetory", "explanatory", "上方３σ"],
-    "5":  ["Sin_sig_l", "float", "numetory", "explanatory", "下方３σ"]
+    "0":  ["Sin_P25",   "float", "numeric",  "explanatory", "第１四分位"],
+    "1":  ["Sin_med",   "float", "numeric",  "explanatory", "中央値"],
+    "2":  ["Sin_P75",   "float", "numeric",  "explanatory", "第３四分位"],
+    "3":  ["Sin_iqr",   "float", "numeric",  "explanatory", "IQR"],
+    "4":  ["Sin_sig_u", "float", "numeric",  "explanatory", "上方３σ"],
+    "5":  ["Sin_sig_l", "float", "numeric",  "explanatory", "下方３σ"]
 }
 ```
 
@@ -280,11 +280,11 @@ Scenario: "Compare the first 30% (rise) of the waveform with the last 50% (stead
     "4":  [2,  "nth",  [0.5, 1.0], 1]
 },
 "out_coldef": {
-    "0":  ["Sin_mean_rise",    "float", "numetory", "explanatory", "平均値＿立上り30%"],
-    "1":  ["Sin_std_rise",     "float", "numetory", "explanatory", "標準偏差＿立上り30%"],
-    "2":  ["Sin_mean_steady",  "float", "numetory", "explanatory", "平均値＿定常50%"],
-    "3":  ["Sin_std_steady",   "float", "numetory", "explanatory", "標準偏差＿定常50%"],
-    "4":  ["Sin_steady_start", "float", "numetory", "explanatory", "定常区間先頭値"]
+    "0":  ["Sin_mean_rise",    "float", "numeric",  "explanatory", "平均値＿立上り30%"],
+    "1":  ["Sin_std_rise",     "float", "numeric",  "explanatory", "標準偏差＿立上り30%"],
+    "2":  ["Sin_mean_steady",  "float", "numeric",  "explanatory", "平均値＿定常50%"],
+    "3":  ["Sin_std_steady",   "float", "numeric",  "explanatory", "標準偏差＿定常50%"],
+    "4":  ["Sin_steady_start", "float", "numeric",  "explanatory", "定常区間先頭値"]
 }
 ```
 
@@ -301,11 +301,11 @@ Scenario: "Aggregate the LOT number and class label."
     "4":  [5,  "mean"]
 },
 "out_coldef": {
-    "0":  ["LOT_first", "str",   "key",      "key",         "LOT＿先頭行"],
-    "1":  ["LOT_last",  "str",   "key",      "key",         "LOT＿最終行"],
-    "2":  ["LOT_mode",  "str",   "key",      "key",         "LOT＿最頻値"],
-    "3":  ["CL_mode",   "int",   "category", "objective",   "クラス＿最頻値"],
-    "4":  ["CL_mean",   "float", "category", "objective",   "クラス＿平均"]
+    "0":  ["LOT_first", "str",   "key",         "key",         "LOT＿先頭行"],
+    "1":  ["LOT_last",  "str",   "key",         "key",         "LOT＿最終行"],
+    "2":  ["LOT_mode",  "str",   "key",         "key",         "LOT＿最頻値"],
+    "3":  ["CL_mode",   "int",   "categorical", "objective",   "クラス＿最頻値"],
+    "4":  ["CL_mean",   "float", "categorical", "objective",   "クラス＿平均"]
 }
 ```
 
@@ -333,7 +333,7 @@ Summary
 | Get it running first | Pattern A (basic statistics) |
 | Anomaly detection / control charts | Pattern B (distribution check) + Pattern A |
 | Understanding process behavior | Pattern C (comparison between ranges) |
-| Traceability | Pattern D (category columns) |
-| MT method / machine learning | Combine Patterns A–C, using the `numetory`/`explanatory` columns as features |
+| Traceability | Pattern D (categorical columns) |
+| MT method / machine learning | Combine Patterns A–C, using the `numeric`/`explanatory` columns as features |
 
 End of document

@@ -34,8 +34,8 @@
 """
 ########################################
 # EDA Visualization Library [Static]（旧 AnalyzeFunctionsVZ_DT）
-# Ver: 01.f.20261128    By: IWATA, Y.'s Agent AI
-# Mod: 質的・量的、文字・数値の判別を、データ型（object）ではなく col_def で行うように変更（pandas 3 対応）。gen_viz_report に引数 ql_str_（型が str の質的変数）を追加
+# Ver: 01.g.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）（単体テストとコメントのみ。動作は変えない）
 ########################################
 分布・関係・相関などのグラフを画像で作り、Excel のレポートにまとめる可視化の本体
 
@@ -499,7 +499,7 @@ def visualiseData(DF, graph, LstColumn, catColumn, EXEC_CFG):
         ##カテゴリ指定あり
         if (CAT):
             ## カテゴリ数多 -> colorbar
-            ## 色の列が量的変数（col_def の numetory。呼び出し側が cat_is_qn で渡す）ならカラーバー
+            ## 色の列が量的変数（col_def の numeric。呼び出し側が cat_is_qn で渡す）ならカラーバー
             if (cbar_on) or (EXEC_CFG.get("cat_is_qn", False)):
                 cmp_ = 'Blues' # 'Blues' 'bwr' 'coolwarm' 'seismic' 'PuOr' 'PRGn' 'cool'
                 cbar_pos_ = 'vertical' if FIGSIZE[0]/FIGSIZE[1]>=1 else 'horizontal'
@@ -1303,9 +1303,9 @@ if __name__ == "__main__":
     
     df, col_def = wine.load_data()
     l_def = [col_def[k] for k in sorted(col_def.keys(), key=int)]
-    ql  = [v[0] for v in l_def if (v[2]=="category")]
-    qn  = [v[0] for v in l_def if (v[2]=="numetory")]
-    ql_str = [v[0] for v in l_def if (v[2]=="category") and (v[1]=="str")]
+    ql  = [v[0] for v in l_def if (v[2]=="categorical")]
+    qn  = [v[0] for v in l_def if (v[2]=="numeric")]
+    ql_str = [v[0] for v in l_def if (v[2]=="categorical") and (v[1]=="str")]
     fea = [v[0] for v in l_def if (v[3]=="explanatory")]
     tar = [v[0] for v in l_def if (v[3]=="objective")][0]
     tar_is = 'ql' if (tar in ql) else 'qn' if (tar in qn) else ''

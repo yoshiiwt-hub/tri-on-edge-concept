@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Glucose]
-# Ver: 01.c.20261128    By: IWATA,Y.'s Agent AI
-# Mod: docstring の IS_WAVE への言及を、graph_to_viz の overlap に合わせて変更（設定の IS_WAVE を廃止したため）
+# Ver: 01.d.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
 bokeh の glucose（センサの電流値と血糖値の時系列、5分間隔）を読み、分析に使えるデータと列定義にする（センサ値から測定値を推定する回帰の例）
 
@@ -86,10 +86,10 @@ def _10_preprocess(df_raw: pd.DataFrame) -> "tuple[pd.DataFrame, dict]":
     print(f"df.head=\n{df.head()}", flush=True)##
 
     col_def = {
-        "0": ["Timestamp", "time" , "key"     , "key"        , "測定時刻（5分間隔）"],
-        "1": ["month"    , "str"  , "category", "explanatory", "測定した月（Timestamp から作成）"],
-        "2": ["isig"     , "float", "numetory", "explanatory", "センサの電流値"],
-        "3": ["glucose"  , "int"  , "numetory", "objective"  , "血糖値（mg/dL）"],
+        "0": ["Timestamp", "time" , "key"        , "key"        , "測定時刻（5分間隔）"],
+        "1": ["month"    , "str"  , "categorical", "explanatory", "測定した月（Timestamp から作成）"],
+        "2": ["isig"     , "float", "numeric"    , "explanatory", "センサの電流値"],
+        "3": ["glucose"  , "int"  , "numeric"    , "objective"  , "血糖値（mg/dL）"],
     }
 
     print("col_def=", flush=True)
