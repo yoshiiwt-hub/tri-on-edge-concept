@@ -19,8 +19,8 @@
 """
 ########################################
 # EDA Visualization Library [Interactive]（旧 AnalyzeFunctionsVZ_UI）
-# Ver: 01.g.20261128    By: IWATA, Y.'s Agent AI
-# Mod: 質的・量的の判別を、データ型（object）ではなく col_def（質的変数の一覧）で行うように変更（pandas 3 で散布図が作れない不具合の修正）
+# Ver: 01.h.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）（単体テストとコメントのみ。動作は変えない）
 ########################################
 散布図・分布・折れ線・波形の重ね描きを、対話的なグラフ（Plotly）で作る可視化の本体
 
@@ -623,7 +623,7 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
         ##:if (c_ in l_col_qn)
         
         c_hover_ = c_ if (c_ not in [x_, y_]) else l_col_ql[0]
-        ## 質的変数（col_def の category）なら文字として、それ以外は数値として表示する（データ型では判別しない）
+        ## 質的変数（col_def の categorical）なら文字として、それ以外は数値として表示する（データ型では判別しない）
         if (c_hover_ in l_col_ql): df_['c_str_'] = df_[c_hover_].map('\"{}\"'.format)
         else: df_['c_str_'] = df_[c_hover_].map('{:.2f}'.format)
         
@@ -1426,8 +1426,8 @@ if (__name__ == "__main__"):
     
     df, col_def = wine.load_data()
     l_def = [col_def[k] for k in sorted(col_def.keys(), key=int)]
-    Ql  = [v[0] for v in l_def if (v[2]=="category")]
-    Qn  = [v[0] for v in l_def if (v[2]=="numetory")]
+    Ql  = [v[0] for v in l_def if (v[2]=="categorical")]
+    Qn  = [v[0] for v in l_def if (v[2]=="numeric")]
     tar = [v[0] for v in l_def if (v[3]=="objective")][0]
     
     OUTDIR = os.path.join(str(sys_dir), "output", "test_vz_ui", "")

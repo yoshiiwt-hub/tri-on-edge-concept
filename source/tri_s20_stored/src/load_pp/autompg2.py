@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Autompg2]
-# Ver: 01.b.20261118    By: IWATA,Y.'s Agent AI
-# Mod: キャッシュを utl.load_or_create_cache に変更（pyarrow が無い環境では pickle で保存する）
+# Ver: 01.c.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
 bokeh の autompg2（1999・2008年の車種別の燃費と諸元）を読み、分析に使えるデータと列定義にする（工業製品の回帰の例）
 
@@ -80,17 +80,17 @@ def _10_preprocess(df_raw: pd.DataFrame) -> "tuple[pd.DataFrame, dict]":
     print(f"df.head=\n{df.head()}", flush=True)##
 
     col_def = {
-        "0":  ["manufacturer", "str"  , "category", "explanatory", "メーカー"],
-        "1":  ["model"       , "str"  , "key"     , "key"        , "車種名"],
-        "2":  ["displ"       , "float", "numetory", "explanatory", "排気量（リットル）"],
-        "3":  ["year"        , "int"  , "category", "explanatory", "年式（1999, 2008）"],
-        "4":  ["cyl"         , "int"  , "category", "explanatory", "気筒数"],
-        "5":  ["trans"       , "str"  , "category", "explanatory", "変速機（auto / manual と段数）"],
-        "6":  ["drv"         , "str"  , "category", "explanatory", "駆動方式（front, rear, 4x4）"],
-        "7":  ["cty"         , "int"  , "key"     , "key"        , "市街地の燃費（マイル／ガロン）。hwy とほぼ同じ量でリークになるため分析から外す"],
-        "8":  ["hwy"         , "int"  , "numetory", "objective"  , "高速道路の燃費（マイル／ガロン）"],
-        "9":  ["fl"          , "str"  , "category", "explanatory", "燃料の種類"],
-        "10": ["class"       , "str"  , "category", "explanatory", "車の分類（compact, suv など）"],
+        "0":  ["manufacturer", "str"  , "categorical", "explanatory", "メーカー"],
+        "1":  ["model"       , "str"  , "key"        , "key"        , "車種名"],
+        "2":  ["displ"       , "float", "numeric"    , "explanatory", "排気量（リットル）"],
+        "3":  ["year"        , "int"  , "categorical", "explanatory", "年式（1999, 2008）"],
+        "4":  ["cyl"         , "int"  , "categorical", "explanatory", "気筒数"],
+        "5":  ["trans"       , "str"  , "categorical", "explanatory", "変速機（auto / manual と段数）"],
+        "6":  ["drv"         , "str"  , "categorical", "explanatory", "駆動方式（front, rear, 4x4）"],
+        "7":  ["cty"         , "int"  , "key"        , "key"        , "市街地の燃費（マイル／ガロン）。hwy とほぼ同じ量でリークになるため分析から外す"],
+        "8":  ["hwy"         , "int"  , "numeric"    , "objective"  , "高速道路の燃費（マイル／ガロン）"],
+        "9":  ["fl"          , "str"  , "categorical", "explanatory", "燃料の種類"],
+        "10": ["class"       , "str"  , "categorical", "explanatory", "車の分類（compact, suv など）"],
     }
 
     print("col_def=", flush=True)

@@ -4,8 +4,8 @@
 """
 ########################################
 # Stored Common Utility
-# Ver: 01.i.20261118    By: IWATA,Y.'s Agent AI
-# Mod: load_or_create_cache を追加（pyarrow があれば parquet、無ければ pickle でキャッシュする）
+# Ver: 01.j.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role（key / numeric / categorical）を確かめる check_col_def_role を追加
 ########################################
 Stored 領域の各モジュールが共通で使う、ファイル読込み・キャッシュ・データ確認の部品集
 
@@ -15,6 +15,7 @@ load_or_create_cache                    # 重い読込みの結果をファイ�
 load_or_create_pickle / load_or_create_parquet  # 同上（形式を固定する版）。
 read_csv_all_rows                       # 区切りテキストを、文字コードを順に試しながら読む。
 check_df                                # 列ごとの型・値の範囲・ユニーク数を確かめる。
+check_col_def_role                      # col_def の role が key / numeric / categorical のどれかかを確かめる。
 log                                     # ログを出力する。
 
 位置づけ: Stream 本体のモジュール（supervise_base・tri_s19_util 等）には依存しない、Stored 用の共通部品。
@@ -408,6 +409,34 @@ def load_or_create_cache(path_stem: str, loader: Callable[[], pd.DataFrame]) -> 
         save_pickle(df, pickle_path)
 
     return df
+
+
+########################################
+# check_col_def_role
+########################################
+COL_DEF_ROLES: Tuple[str, ...] = ("key", "numeric", "categorical")   # col_def の3番目（role）に書ける値
+
+
+def check_col_def_role(col_def: Dict[str, Any]) -> None:
+    """
+    col_def の role（3番目の値）が key / numeric / categorical のどれかかを確かめ、違う列があれば止める
+    （知らない role の列は、質的変数・量的変数のどちらにも入らず、黙って分析の対象から外れてしまうため）
+    旧来の語（numetory / category）は読み替えない。列定義を直してから実行する
+    Mod: 2026.11.30    By: IWATA,Y.'s Agent AI（新規）
+
+    Raises:
+        ValueError: role が key / numeric / categorical 以外の列がある（列番号・列名・値・使える値を示す）
+    """
+    bad = []
+    for k in sorted(col_def.keys(), key=lambda s: int(s) if str(s).isdigit() else str(s)):
+        entry = col_def[k]
+        role = entry[2] if len(entry) > 2 else None
+        if role not in COL_DEF_ROLES:
+            bad.append(f"[{k}] {entry[0] if entry else ''}: {role!r}")
+    if bad:
+        raise ValueError(
+            f"col_def の role（3番目の値）は {' / '.join(COL_DEF_ROLES)} のどれかにしてください。"
+            f"違う列: {', '.join(bad)}")
 
 
 ########################################

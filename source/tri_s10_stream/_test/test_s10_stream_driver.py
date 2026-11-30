@@ -4,9 +4,8 @@
 """
 ########################################
 # Integration Test [Stream Driver: Find -> Cutout -> Act]
-# Ver: 01.e.20261106    By: IWATA, Y.'s Agent AI
-# Mod: act_socket の設定の変更（skip_on_offline → not_connectable_action、retry_max）に合わせた。送り直しのテストは retry_max=1
-#      act_socket の ACK（区切り文字まで読む・NG の扱い）と、切断時の再送のテストを追加（A-8 / A-9）
+# Ver: 01.f.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）（テストの列定義のみ）
 ########################################
 find / act を実際に呼び出して通す結合テスト
     find（入力）→ 波形切出し → act（出力）を、テスト用の簡易ドライバ（run_pipeline）でつなぐ。
@@ -214,12 +213,12 @@ EXPECTED_LENS = [3, 2, 3, 2]
 # E. サンプルCSV（デモ用の波形データ）と、その列定義・切出し条件（LOT が変わるたびに区切る）
 SAMPLE_CSV = os.path.join(ROOT, "settings", "data", "generate_waveform_sample.csv")
 SAMPLE_COL_DEF = {
-    0: ["Timestamp", "time",  "key",      "key",         "データ発生時の時刻"],
-    1: ["LOT",       "str",   "key",      "key",         "製造id"],
-    2: ["Sin",       "float", "numetory", "explanatory", "疑似波形（sin）"],
-    3: ["Cos",       "float", "numetory", "explanatory", "疑似波形（cos）"],
-    4: ["Tan",       "float", "numetory", "explanatory", "疑似波形（tan）"],
-    5: ["CL",        "int",   "category", "objective",   "正常／異常"],
+    0: ["Timestamp", "time",  "key",         "key",         "データ発生時の時刻"],
+    1: ["LOT",       "str",   "key",         "key",         "製造id"],
+    2: ["Sin",       "float", "numeric",     "explanatory", "疑似波形（sin）"],
+    3: ["Cos",       "float", "numeric",     "explanatory", "疑似波形（cos）"],
+    4: ["Tan",       "float", "numeric",     "explanatory", "疑似波形（tan）"],
+    5: ["CL",        "int",   "categorical", "objective",   "正常／異常"],
 }
 SAMPLE_SEG = {"stages": [{"op": "AND", "checks": [{"method": "change", "target_loc": 1}]}]}
 

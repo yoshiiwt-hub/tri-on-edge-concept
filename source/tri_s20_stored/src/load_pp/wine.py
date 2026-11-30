@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Wine]
-# Ver: 01.e.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string を削除。動作は変えない）
+# Ver: 01.f.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
 Wine のデータセットを読み、分析に使えるデータと列定義にする（データロードモジュールの見本）
 
@@ -70,9 +70,9 @@ def _10_preprocess(df_raw: pd.DataFrame) -> "tuple[pd.DataFrame, dict]":
 
     col_def = {}
     for i, name in enumerate(feature_names):
-        col_def[str(i)] = [name, "float", "numetory", "explanatory", f"{name}（ワイン成分値）"]
+        col_def[str(i)] = [name, "float", "numeric",  "explanatory", f"{name}（ワイン成分値）"]
     
-    col_def[str(len(feature_names))] = ["quality", "int", "category", "objective", "ワイン品種クラス"]
+    col_def[str(len(feature_names))] = ["quality", "int", "categorical", "objective", "ワイン品種クラス"]
     
     print("col_def=", flush=True)
     for k, v in col_def.items():

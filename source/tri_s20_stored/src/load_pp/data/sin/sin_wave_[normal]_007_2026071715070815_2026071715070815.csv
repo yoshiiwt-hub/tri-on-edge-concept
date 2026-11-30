@@ -1,7 +1,7 @@
 seg_id,seg_ind,seg_ts,seg_status,Timestamp,LOT,Sin,Cos,Tan,CL,dev_name,dev_ip,kotei_name
 Segment ID,Segment Row Index,Timestamp When Data Collected,Segment Process Status,データ発生時の時刻,製造id,軸１トルク電流値（単位：Ｎ・ｍ／Ａ)）,押出速度（単位：ｍｍ／ｓｅｃ）,機内温度（単位：℃）,正常／異常,____,____,____
 int,int,time,int,time,str,float,float,float,int,str,str,str
-key,key,key,key,key,key,numetory,numetory,numetory,category,key,key,key
+key,key,key,key,key,key,numeric,numeric,numeric,categorical,key,key,key
 key,key,key,key,key,key,explanatory,explanatory,explanatory,objective,key,key,key
 2026071715070815,1,2026-07-17 15:07:08.151000,0,2025-10-20 01:23:47.344847,LT0007,-5.630281802152779,0.5406182045282225,5.59758779836805,0,TEST-EQP,192.168.x.x,工程AAA
 2026071715070815,2,2026-07-17 15:07:08.251000,0,2025-10-20 01:23:47.444847,LT0007,-5.725978849148969,-2.5421763040472727,-9.534310979067994,0,TEST-EQP,192.168.x.x,工程AAA

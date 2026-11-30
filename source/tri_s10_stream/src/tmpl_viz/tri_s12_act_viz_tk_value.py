@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [Tkinter Viz - Value List]
-# Ver: 02.c.20261102    By: IWATA, Y.'s Agent AI
-# Mod: モジュール冒頭の Docstring を規約に合わせて簡素化
+# Ver: 02.d.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）（単体テストの例のみ。動作は変えない）
 ########################################
 最新のセグメントの値を、列ごとに一覧でウィンドウに表示する雛形
 
@@ -441,7 +441,7 @@ if __name__ == "__main__":
         3: ["seg_status", "int",   "key",       "key",         "Segment Process Status"],
         4: ["Timestamp",  "time",  "key",       "key",         "データ発生時の時刻"],
         5: ["LOT",        "str",   "key",       "key",         "製造id"],
-        6: ["Sin",        "float", "numetory",  "explanatory", "軸１トルク電流値"],
+        6: ["Sin",        "float", "numeric",   "explanatory", "軸１トルク電流値"],
     }
     _preview_display_cols = list(_preview_col_def.keys())
 

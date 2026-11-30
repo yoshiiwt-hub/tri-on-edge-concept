@@ -4,8 +4,8 @@
 """
 ########################################
 # EDA Visualizer
-# Ver: 01.e.20261128    By: IWATA, Y.'s Agent AI
-# Mod: col_def の型が str の質的変数の一覧も組み立て、gen_viz_report に渡すようにした（質的・量的、文字・数値の判別をデータ型ではなく col_def で行うため）
+# Ver: 01.f.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）。role が key / numeric / categorical 以外の列があれば止める
 ########################################
 データの分布・関係・相関のグラフを画像で保存し、Excel のレポートにまとめる
 
@@ -15,7 +15,7 @@ _parse_col_def  # col_def から、説明変数・目的変数・質的変数・
 
 位置づけ: グラフの生成とレポートの作成そのものは tri_s29_eda_vz_dt（旧 AnalyzeFunctionsVZ_DT）が受け持ち、このモジュールは col_def から引数を組み立てて呼び出す。対話的に確かめる場合は tri_s21_eda_viz_interact を使う。
 設計意図: col_def の role / var_type から引数を自動で組み立て、データセットごとにグラフの設定を書かなくて済むようにする。画像を Excel に埋め込み、ファイル1つで共有できるようにする。
-前提・制約: col_def の role は key / numetory / category、var_type は key / explanatory / objective。量的変数に欠損がある行は除いて描く。
+前提・制約: col_def の role は key / numeric / categorical（それ以外は止める）、var_type は key / explanatory / objective。量的変数に欠損がある行は除いて描く。
 """
 MODULE_NAME = "Eda_Visualizer"
 
@@ -44,16 +44,19 @@ def _parse_col_def(
     col_def を走査し、gen_viz_report() が必要とするパラメータ一式を組み立てる。
     Mod: 2026.08.09    By: IWATA,Y.
     Mod: 2026.11.28    By: IWATA, Y.'s Agent AI（戻り値に IsQlStr を追加）
+    Mod: 2026.11.30    By: IWATA,Y.'s Agent AI（col_def の role の語を numeric / categorical に変更（旧 numetory / category）。知らない role があれば止める）
 
     Returns:
         featurename : explanatory列の列名リスト
         targetname  : objective列の列名（1つのみ想定。複数ある場合は最初の1つを使う）
-        target_is   : targetname の role に応じて "qn"（numetory）/ "ql"（category）/ ""（不明）
-        IsQualittv  : role="category" の列名リスト
-        IsQuanttv   : role="numetory" の列名リスト
-        IsQlStr     : role="category" かつ型（col_def の2番目）が "str" の列名リスト
+        target_is   : targetname の role に応じて "qn"（numeric）/ "ql"（categorical）/ ""（不明）
+        IsQualittv  : role="categorical" の列名リスト
+        IsQuanttv   : role="numeric" の列名リスト
+        IsQlStr     : role="categorical" かつ型（col_def の2番目）が "str" の列名リスト
                       （折れ線で番号に置き換える列。文字・数値をデータ型ではなく col_def で判別するため）
     """
+    utl.check_col_def_role(col_def)   # 知らない role の列が黙って対象外にならないよう、先に止める
+
     featurename: List[str] = []
     targetname:  Optional[str] = None
     IsQualittv:  List[str] = []
@@ -65,11 +68,11 @@ def _parse_col_def(
         entry = col_def[k]
         name, dtype, role, var_type = entry[0], entry[1], entry[2], entry[3]
 
-        if role == "category":
+        if role == "categorical":
             IsQualittv.append(name)
             if dtype == "str":
                 IsQlStr.append(name)
-        elif role == "numetory":
+        elif role == "numeric":
             IsQuanttv.append(name)
         # role == "key" は可視化対象外（散布図・箱ひげ図等の軸には使わない）
 

@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Mpg]
-# Ver: 01.b.20261118    By: IWATA,Y.'s Agent AI
-# Mod: キャッシュを utl.load_or_create_cache に変更（pyarrow が無い環境では pickle で保存する）
+# Ver: 01.c.20261130    By: IWATA,Y.'s Agent AI
+# Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
 seaborn の mpg（1970～82年の自動車の燃費と諸元）を読み、分析に使えるデータと列定義にする（工業製品の回帰の例）
 
@@ -82,15 +82,15 @@ def _10_preprocess(df_raw: pd.DataFrame) -> "tuple[pd.DataFrame, dict]":
     print(f"df.head=\n{df.head()}", flush=True)##
 
     col_def = {
-        "0": ["mpg"         , "float", "numetory", "objective"  , "燃費（マイル／ガロン）"],
-        "1": ["cylinders"   , "int"  , "category", "explanatory", "気筒数"],
-        "2": ["displacement", "float", "numetory", "explanatory", "排気量（立方インチ）"],
-        "3": ["horsepower"  , "float", "numetory", "explanatory", "馬力"],
-        "4": ["weight"      , "int"  , "numetory", "explanatory", "車両重量（ポンド）"],
-        "5": ["acceleration", "float", "numetory", "explanatory", "0-60mph の加速時間（秒）"],
-        "6": ["model_year"  , "int"  , "numetory", "explanatory", "年式（19xx 年の下2桁）"],
-        "7": ["origin"      , "str"  , "category", "explanatory", "生産地域（usa, japan, europe）"],
-        "8": ["name"        , "str"  , "key"     , "key"        , "車名"],
+        "0": ["mpg"         , "float", "numeric"    , "objective"  , "燃費（マイル／ガロン）"],
+        "1": ["cylinders"   , "int"  , "categorical", "explanatory", "気筒数"],
+        "2": ["displacement", "float", "numeric"    , "explanatory", "排気量（立方インチ）"],
+        "3": ["horsepower"  , "float", "numeric"    , "explanatory", "馬力"],
+        "4": ["weight"      , "int"  , "numeric"    , "explanatory", "車両重量（ポンド）"],
+        "5": ["acceleration", "float", "numeric"    , "explanatory", "0-60mph の加速時間（秒）"],
+        "6": ["model_year"  , "int"  , "numeric"    , "explanatory", "年式（19xx 年の下2桁）"],
+        "7": ["origin"      , "str"  , "categorical", "explanatory", "生産地域（usa, japan, europe）"],
+        "8": ["name"        , "str"  , "key"        , "key"        , "車名"],
     }
 
     print("col_def=", flush=True)

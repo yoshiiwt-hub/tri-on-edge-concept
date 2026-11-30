@@ -4,12 +4,12 @@
     , "##": "■　デモ波形データをCSVから読込み　"
     , "##": "■■■■■■■■■■■■■■■■■■■■"
     , "column": {
-          "0": ["Timestamp", "time" , "key"     , "key"        , "データ発生時の時刻"]
-        , "1": ["LOT"      , "str"  , "key"     , "key"        , "製造id"]
-        , "2": ["Sin"      , "float", "numetory", "explanatory", "軸１トルク電流値（単位：Ｎ・ｍ／Ａ)）"]
-        , "3": ["Cos"      , "float", "numetory", "explanatory", "押出速度（単位：ｍｍ／ｓｅｃ）"]
-        , "4": ["Tan"      , "float", "numetory", "explanatory", "機内温度（単位：℃）"]
-        , "5": ["CL"       , "int"  , "category", "objective"  , "正常／異常"]
+          "0": ["Timestamp", "time" , "key"        , "key"        , "データ発生時の時刻"]
+        , "1": ["LOT"      , "str"  , "key"        , "key"        , "製造id"]
+        , "2": ["Sin"      , "float", "numeric"    , "explanatory", "軸１トルク電流値（単位：Ｎ・ｍ／Ａ)）"]
+        , "3": ["Cos"      , "float", "numeric"    , "explanatory", "押出速度（単位：ｍｍ／ｓｅｃ）"]
+        , "4": ["Tan"      , "float", "numeric"    , "explanatory", "機内温度（単位：℃）"]
+        , "5": ["CL"       , "int"  , "categorical", "objective"  , "正常／異常"]
     }
     , "monitor": {
         "seg_start" : {
