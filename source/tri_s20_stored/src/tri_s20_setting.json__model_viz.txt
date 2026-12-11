@@ -1,0 +1,11 @@
+{
+    "##_about"  : "設定例（モデルの可視化）：tri_s20_model_viz_runner.py で、決定木のモデルの木の図（HTML）を作る",
+    "##_about_2": "使い方：src/tri_s20_setting.json にコピーして使う（この例は model_viz セクションだけを持つ。ほかの runner には使えない）",
+    "##_about_3": "各項目の詳しい説明は src/tri_s20_setting.json のコメントを参照",
+
+    "model_viz": {
+        "## MODEL_FILE" : "tri_s20_learn_sv_runner.py（例: tri_s20_setting.json__learn_sv.txt）で作ったモデルの JSON。実際のファイル名に置き換えること",
+        "## MODEL_FILE_2": "HTML は、同じ場所に同じ名前で .html として保存される（例: ./_sample_model/sample_DecisionTree.json）",
+        "MODEL_FILE"    : "./_sample_model/sample_DecisionTree.json"
+    }
+}

@@ -5,9 +5,24 @@
 /src/*
 !/src/tri_s20_eda_runner.py
 !/src/tri_s20_learn_us_runner.py
+!/src/tri_s20_learn_sv_runner.py
+!/src/tri_s20_model_viz_runner.py
 !/src/tri_s20_setting.json
+!/src/tri_s20_setting.json__eda.txt
+!/src/tri_s20_setting.json__learn_us.txt
+!/src/tri_s20_setting.json__learn_sv.txt
+!/src/tri_s20_setting.json__model_viz.txt
+!/src/tri_s20_setting.json__learn_sv_sin.txt
+!/src/tri_s20_setting.json__learn_us_mt_sin.txt
+!/src/tri_s20_setting.json__learn_us_gb_sin.txt
 !/src/tri_s29_calc_stats.py
 !/src/tri_s29_util.py
+
+!/src/_sample_model/
+/src/_sample_model/*
+!/src/_sample_model/sample_DecisionTree.json
+!/src/_sample_model/sample_unit_space.json
+!/src/_sample_model/sample_GB_Def.csv
 
 !/src/load_pp/
 /src/load_pp/*
@@ -34,6 +49,16 @@
 !/src/load_pp/data/sin/sin_wave_\[normal\]_005_2026071715064767_2026071715064767.csv
 !/src/load_pp/data/sin/sin_wave_\[normal\]_006_2026071715065766_2026071715065766.csv
 !/src/load_pp/data/sin/sin_wave_\[normal\]_007_2026071715070815_2026071715070815.csv
+!/src/load_pp/data/sin/sin_stat_\[error\]_003_2026071715102046_2026071715102934.csv
+!/src/load_pp/data/sin/sin_stat_\[error\]_010_2026071715112854_2026071715113671.csv
+!/src/load_pp/data/sin/sin_stat_\[warn\]_001_2026071715100161_2026071715101008.csv
+!/src/load_pp/data/sin/sin_stat_\[warn\]_008_2026071715111039_2026071715111876.csv
+!/src/load_pp/data/sin/sin_stat_\[warn\]_009_2026071715111886_2026071715112844.csv
+!/src/load_pp/data/sin/sin_wave_\[error\]_003_2026071715062856_2026071715062856.csv
+!/src/load_pp/data/sin/sin_wave_\[error\]_010_2026071715073678_2026071715073678.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_001_2026071715060967_2026071715060967.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_008_2026071715071864_2026071715071864.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_009_2026071715072711_2026071715072711.csv
 
 !/src/eda/
 /src/eda/*
@@ -47,6 +72,8 @@
 /src/learn/*
 !/src/learn/tri_s21_learn_us_gb.py
 !/src/learn/tri_s21_learn_us_mt.py
+!/src/learn/tri_s21_learn_sv_dtree.py
+!/src/learn/tri_s21_viz_dtree.py
 !/src/learn/_json_to_csv.py
 
 !/_env/

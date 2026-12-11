@@ -1,0 +1,23 @@
+{
+    "##_about"  : "設定例（教師なし学習・サンプルモデルの作り直し）：tri_s20_learn_us_runner.py で、Sin_wave の normal の統計量から MT 法の単位空間を作る",
+    "##_about_2": "使い方：src/tri_s20_setting.json にコピーして使う（この例は learn セクションだけを持つ。EDA・教師あり学習の runner には使えない）",
+    "##_about_3": "出力の sample_unit_space_{日時}.json を sample_unit_space.json に改名したものが、_sample_model/ と Stream の settings/data/ のサンプル",
+    "##_about_4": "各項目の詳しい説明は src/tri_s20_setting.json__learn_us.txt のコメントを参照",
+
+    "## TITLE"  : "load_pp/sin_wave.py を読む（TITLE.lower() のモジュール）",
+    "TITLE"     : "Sin_wave",
+    "OUTDIR"    : "./output/",
+
+    "learn": {
+        "LEARN_MODULE"     : "tri_s21_learn_us_mt",
+        "## LOAD_FUNC"     : "load_data_normal=normal のファイルだけの統計量（1セグメント = 1行）。単位空間は正常なデータだけで作る",
+        "LOAD_FUNC"        : "load_data_normal",
+        "LEARN_CONFIG_KEY" : "learn_mt",
+
+        "learn_mt": {
+            "## mt_target_col_names" : "Stream の diag_mt の mt_target_col_names と同じ列名にする",
+            "mt_target_col_names"    : ["Sin_mean", "Sin_std", "Sin_med", "Sin_min", "Sin_max"],
+            "title"                  : "sample"
+        }
+    }
+}
