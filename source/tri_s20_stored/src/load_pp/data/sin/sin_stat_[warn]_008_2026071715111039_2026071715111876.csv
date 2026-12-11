@@ -1,0 +1,2 @@
+seg_id,seg_ts_start,seg_ts_end,seg_rows,Seg_Len,Sin_mean,Sin_mean_025_075,Sin_med,Sin_min,Sin_max,Sin_range,Sin_std,Sin_count,Sin_n_null,Sin_pertl_25,Sin_pertl_75,Sin_iqr,Sin_sig_u,Sin_sig_l,LOT_mode,LOT_first,LOT_last,LOT_nth_050_100_10,dev_name,dev_ip,kotei_name
+2026071715111039,2026-07-17 15:11:10.392000,2026-07-17 15:11:18.761000,84,84,2.4547,-13.4589,3.101,-100.97059567951192,104.57977962268629,205.5504,62.8654,84,0,-54.9464,55.605,110.5515,191.0508,-186.1415,LT0008,LT0008,LT0008,LT0008,,,,TEST-EQP,192.168.x.x,çHíˆAAA

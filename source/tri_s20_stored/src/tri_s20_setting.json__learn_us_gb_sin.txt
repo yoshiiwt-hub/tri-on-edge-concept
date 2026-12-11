@@ -1,0 +1,30 @@
+{
+    "##_about"  : "設定例（教師なし学習・サンプルモデルの作り直し）：tri_s20_learn_us_runner.py で、Sin_wave の normal の波形からガードバンドを作る",
+    "##_about_2": "使い方：src/tri_s20_setting.json にコピーして使う（この例は learn セクションだけを持つ。EDA・教師あり学習の runner には使えない）",
+    "##_about_3": "出力の sample_GB_Def.csv が、_sample_model/ と Stream の settings/data/ のサンプル",
+    "##_about_4": "各項目の詳しい説明は src/tri_s20_setting.json__learn_us.txt のコメントを参照",
+
+    "## TITLE"  : "load_pp/sin_wave.py を読む（TITLE.lower() のモジュール）",
+    "TITLE"     : "Sin_wave",
+    "OUTDIR"    : "./output/",
+
+    "learn": {
+        "LEARN_MODULE"     : "tri_s21_learn_us_gb",
+        "## LOAD_FUNC"     : "load_wave_data_normal=normal のファイルだけの波形（1セグメント = 複数行）。ガードバンドは正常なデータだけで作る",
+        "LOAD_FUNC"        : "load_wave_data_normal",
+        "LEARN_CONFIG_KEY" : "learn_gb",
+
+        "learn_gb": {
+            "## val_to_judge" : "Stream の diag_gb の gb_col_name と同じ列名にする",
+            "val_to_judge" : "Sin",
+            "title"        : "sample",
+            "method"       : "mm",
+            "buffer_x"     : 0,
+            "buffer_y"     : [0, 0],
+            "offset_lw"    : [0, 0],
+            "offset_up"    : [0, 0],
+            "save_plot"    : false,
+            "encoding"     : "cp932"
+        }
+    }
+}

@@ -1,0 +1,35 @@
+{
+    "##_about"  : "設定例（教師あり学習・サンプルモデルの作り直し）：tri_s20_learn_sv_runner.py で、Sin_wave の統計量から異常（CL）を判定する決定木（分類）を作る",
+    "##_about_2": "使い方：src/tri_s20_setting.json にコピーして使う（この例は learn_sv セクションだけを持つ。EDA・教師なし学習の runner には使えない）",
+    "##_about_3": "出力の sample_DecisionTree_2_{日時}.json を sample_DecisionTree.json に改名したものが、_sample_model/ と Stream の settings/data/ のサンプル",
+    "##_about_4": "各項目の詳しい説明は src/tri_s20_setting.json__learn_sv.txt のコメントを参照",
+
+    "## TITLE"  : "load_pp/sin_wave.py を読む（TITLE.lower() のモジュール）。目的変数は CL（セグメントの中に1行でも異常があれば 1）",
+    "TITLE"     : "Sin_wave",
+    "OUTDIR"    : "./output/",
+
+    "learn_sv": {
+        "LEARN_MODULE"     : "tri_s21_learn_sv_dtree",
+        "## LOAD_FUNC"     : "load_data=全ファイル（normal / warn / error）の統計量。異常（error）も学習に使う",
+        "LOAD_FUNC"        : "load_data",
+        "LEARN_CONFIG_KEY" : "learn_dtree",
+
+        "learn_dtree": {
+            "title"                : "sample",
+            "## problem_type"      : "auto：目的変数 CL は categorical なので分類になる",
+            "problem_type"         : "auto",
+            "## feature_col_names" : "Stream の diag_dtree の out_coldef と同じ列名にする",
+            "feature_col_names"    : ["Sin_mean", "Sin_std", "Sin_med", "Sin_min", "Sin_max"],
+            "## max_depth_list"    : "データが10件（異常は2件）と少ないため、浅い木だけを試す",
+            "max_depth_list"       : [1, 2, 3],
+            "min_samples_leaf"     : 1,
+            "min_samples_split"    : 2,
+            "## test_size"         : "0=全件を学習に使う（テスト用に分けると、異常の2件のどちらかが学習から外れるため）",
+            "test_size"            : 0,
+            "## cv_folds"          : "異常が2件のため、交差検証は2分割にする（層化で、各分割に異常が1件ずつ入る）",
+            "cv_folds"             : 2,
+            "random_state"         : 0,
+            "prediction_round"     : 3
+        }
+    }
+}

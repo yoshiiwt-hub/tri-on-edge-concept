@@ -52,6 +52,7 @@
 !/src/diag/tri_s12_act_diag_gb_viz.py
 !/src/diag/tri_s12_act_diag_mt.py
 !/src/diag/tri_s12_act_diag_spc.py
+!/src/diag/tri_s12_act_diag_dtree.py
 !/src/diag/tri_s19_calc_spc.py
 
 !/src/fa_slmp/
@@ -89,6 +90,9 @@
 !/settings/data/
 /settings/data/*
 !/settings/data/generate_waveform_sample.csv
+!/settings/data/sample_DecisionTree.json
+!/settings/data/sample_unit_space.json
+!/settings/data/sample_GB_Def.csv
 
 !/_env/
 /_env/*
@@ -105,6 +109,7 @@
 !/_test/test_s11_find_ftp.py
 !/_test/test_s11_find_ftp_csv.py
 !/_test/test_s11_find_show_in_loop.py
+!/_test/test_s12_act_diag_dtree.py
 !/_test/test_s12_act_driver.py
 !/_test/test_s12_act_socket_log.py
 !/_test/test_s12_act_sqlite_alive.py
