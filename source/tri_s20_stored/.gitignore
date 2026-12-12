@@ -19,10 +19,18 @@
 
 !/src/_sample_model/
 /src/_sample_model/*
-!/src/_sample_model/sample_DecisionTree.json
-!/src/_sample_model/sample_unit_space.json
-!/src/_sample_model/sample_GB_Def.csv
-!/src/_sample_model/sample_GB_Plot.png
+!/src/_sample_model/Sin_Wave_DecisionTree_2.json
+!/src/_sample_model/Sin_Wave_DecisionTree_2.html
+!/src/_sample_model/Sin_Wave_MT_unit_space.json
+!/src/_sample_model/Sin_Wave_GB_Def.csv
+!/src/_sample_model/Sin_Wave_GB_Plot.png
+!/src/_sample_viz/
+/src/_sample_viz/*
+!/src/_sample_viz/Sin_wave_ColDef.json
+!/src/_sample_viz/Sin_wave_Dist.html
+!/src/_sample_viz/Sin_wave_Layered.html
+!/src/_sample_viz/Sin_wave_Line.html
+!/src/_sample_viz/Sin_wave_Scatter.html
 
 !/src/load_pp/
 /src/load_pp/*
