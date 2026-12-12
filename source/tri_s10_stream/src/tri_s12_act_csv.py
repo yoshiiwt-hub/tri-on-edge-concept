@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [CSV Save]
-# Ver: 02.d.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string を削除。動作は変えない）
+# Ver: 02.e.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack の拡張子が ack_ext にかかわらず .done になる不具合を直した（ack は tri_s19_util.make_ack_file で作る。done モードのみ）
 ########################################
 セグメントの値や統計量を、CSV ファイルとしてエッジに保存する出口
 
@@ -27,7 +27,6 @@ import queue
 import re
 import sys
 import threading
-import time
 import traceback
 from   typing   import Any, Dict, List, Tuple, Optional
 
@@ -173,7 +172,10 @@ def _run_save_trigger(
         os.makedirs(save_dir, exist_ok=True)
         encode_  = config.get("encode", "utf-8")
         file_pfx = config.get("file_pfx", "segments" if mode == "seg" else "stats")
-        ack_ext  = config.get("ack_ext", "")
+        ack_cfg  = utl.get_ack_config(config)  # ack ファイル（判定が無いため done モードのみ）
+        if ack_cfg["mode"] == "judge":
+            base.output_log(MODULE_NAME, "WARNING  ack_mode='judge' は判定のある Act だけで使えます。done モード（ack_ext）として動きます", log_file)
+        base.output_log(MODULE_NAME, f"ack_cfg={ack_cfg}", log_file)
         filename_tokens = config.get("filename_tokens")  # 省略時は従来のファイル名形式のまま
         base.output_log(MODULE_NAME, f"filename_tokens={filename_tokens}", log_file)
 
@@ -306,10 +308,7 @@ def _run_save_trigger(
                     writer.writerow(row)
 
             """make Ack file"""
-            if ack_ext:
-                time.sleep(0.5)
-                with open(f"{filepath}.done", "w") as f:
-                    pass
+            utl.make_ack_file(filepath, ack_cfg)
 
             if mode == "seg":
                 base.output_log(MODULE_NAME,

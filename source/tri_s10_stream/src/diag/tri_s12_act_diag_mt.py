@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [MT-method Diagnosis]
-# Ver: 02.f.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string、決まり文句の func_qmode などを削除。動作は変えない）
+# Ver: 02.g.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack の拡張子が ack_ext にかかわらず .done になる不具合を直した。ack_mode（done / judge）を追加し、judge では正常・異常で ack の拡張子を変える
 ########################################
 波形の統計量を MT 法（マハラノビス距離）で評価し、正常な状態からの離れ具合で異常を見つける
 
@@ -28,7 +28,6 @@ import os
 import queue
 import sys
 import threading
-import time
 import traceback
 from   typing   import Any, Dict, List, Tuple, Optional
 
@@ -282,7 +281,8 @@ def a_mt_diag_trigger(
         encode_  = config.get("encode", "utf-8")
         normal_file_pfx  = config.get("normal_file_pfx",  "mtdiag_normal")
         anomaly_file_pfx = config.get("anomaly_file_pfx", "mtdiag_anomaly")
-        ack_ext  = config.get("ack_ext", "")
+        ack_cfg  = utl.get_ack_config(config)  # ack ファイル（done / judge モード）
+        base.output_log(MODULE_NAME, f"ack_cfg={ack_cfg}", log_file)
         filename_tokens = config.get("filename_tokens")  # 省略時は従来のファイル名形式のまま
         base.output_log(MODULE_NAME, f"filename_tokens={filename_tokens}", log_file)
 
@@ -509,10 +509,7 @@ def a_mt_diag_trigger(
                 ])
 
             """make Ack file"""
-            if ack_ext:
-                time.sleep(0.5)
-                with open(f"{filepath}.done", "w") as f:
-                    pass
+            utl.make_ack_file(filepath, ack_cfg, anomaly)
 
             base.output_log(MODULE_NAME,
                 f"{filename} 保存完了: id={seg_id}  m_dis={m_dis:.4f}  anomaly={anomaly}  "

@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [SPC Diagnosis]
-# Ver: 02.e.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string、決まり文句の func_qmode などを削除。動作は変えない）
+# Ver: 02.f.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack の拡張子が ack_ext にかかわらず .done になる不具合を直した。ack_mode（done / judge）を追加し、judge では正常・異常で ack の拡張子を変える
 ########################################
 セグメント内の値の並びを SPC のルールで判定し、工程の異常な傾向を見つける
 
@@ -26,7 +26,6 @@ import os
 import queue
 import sys
 import threading
-import time
 import traceback
 from   typing   import Any, Dict, List, Optional
 
@@ -173,7 +172,8 @@ def a_spc_diag_trigger(
         save_dir = os.path.join(system_root, config.get("save_dir", "output"))
         os.makedirs(save_dir, exist_ok=True)
         encode_  = config.get("encode", "utf-8")
-        ack_ext  = config.get("ack_ext", "")
+        ack_cfg  = utl.get_ack_config(config)  # ack ファイル（done / judge モード）
+        base.output_log(MODULE_NAME, f"ack_cfg={ack_cfg}", log_file)
         normal_file_pfx  = config.get("normal_file_pfx",  "spcdiag_normal")
         anomaly_file_pfx = config.get("anomaly_file_pfx", "spcdiag_anomaly")
         filename_tokens = config.get("filename_tokens")  # 省略時は従来のファイル名形式のまま
@@ -408,10 +408,7 @@ def a_spc_diag_trigger(
                 ])
 
             """make Ack file"""
-            if ack_ext:
-                time.sleep(0.5)
-                with open(f"{filepath}.done", "w") as f:
-                    pass
+            utl.make_ack_file(filepath, ack_cfg, anomaly)
 
             base.output_log(MODULE_NAME,
                 f"{filename} 保存完了: id={seg_id}  n_points={n_points}  anomaly={anomaly}", log_file)
