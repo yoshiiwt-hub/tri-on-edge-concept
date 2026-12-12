@@ -4,8 +4,8 @@
 """
 ########################################
 # Learn Runner (Supervised)
-# Ver: 01.a.20261210    By: IWATA,Y.'s Agent AI
-# Mod: 新規作成
+# Ver: 01.b.20261212    By: IWATA,Y.'s Agent AI
+# Mod: 設定ファイルの読み込みを utl.load_setting にし、書式の誤り（行・列）・足りないキーが分かるメッセージで止めるようにした
 ########################################
 蓄積したデータから、教師あり学習（決定木など）のモデルを学習する入口
 
@@ -21,7 +21,6 @@ MODULE_NAME = "Learn_SV_Runner"
 
 """standard library"""
 import importlib
-import json
 import os
 from   pathlib  import Path
 import sys
@@ -44,11 +43,17 @@ import tri_s29_util as utl
 # Helpers
 ########################################
 def _load_setting(json_path: str) -> dict:
-    if not os.path.exists(json_path):
-        print(f"[ERROR] 設定ファイルが見つかりません: {json_path}", flush=True)
+    """設定ファイルを読み、必須のキーを確かめる。おかしければ理由（書式の誤りの行・列、足りないキー）を出して止める"""
+    label = os.path.basename(json_path)
+    try:
+        setting = utl.load_setting(json_path, label)
+        utl.require_keys(setting, ["TITLE", "OUTDIR", "learn_sv"], label)
+        utl.require_keys(setting["learn_sv"], ["LEARN_MODULE", "LOAD_FUNC", "LEARN_CONFIG_KEY"], f"{label} の learn_sv")
+        utl.require_keys(setting["learn_sv"], [setting["learn_sv"]["LEARN_CONFIG_KEY"]], f"{label} の learn_sv（LEARN_CONFIG_KEY が指す設定）")
+    except (FileNotFoundError, ValueError) as e:
+        print(f"[ERROR] {e}", flush=True)
         sys.exit(1)
-    with open(json_path, encoding="utf-8") as f:
-        return json.load(f)
+    return setting
 
 def _resolve_outdir(outdir_val: str, json_path: str) -> str:
     if os.path.isabs(outdir_val):

@@ -4,8 +4,8 @@
 """
 ########################################
 # Stored Common Utility
-# Ver: 01.j.20261130    By: IWATA,Y.'s Agent AI
-# Mod: col_def の role（key / numeric / categorical）を確かめる check_col_def_role を追加
+# Ver: 01.k.20261212    By: IWATA,Y.'s Agent AI
+# Mod: JSON の誤りの場所が分かるように read_json_safely / load_setting / require_keys を追加
 ########################################
 Stored 領域の各モジュールが共通で使う、ファイル読込み・キャッシュ・データ確認の部品集
 
@@ -17,6 +17,9 @@ read_csv_all_rows                       # 区切りテキストを、文字コ�
 check_df                                # 列ごとの型・値の範囲・ユニーク数を確かめる。
 check_col_def_role                      # col_def の role が key / numeric / categorical のどれかかを確かめる。
 log                                     # ログを出力する。
+read_json_safely                        # JSON を、文字コードを順に試して読む。書式の誤りは行・列・その行の中身を付けて報告する。
+load_setting                            # 設定ファイル（tri_s20_setting.json など）を読む（read_json_safely ＋ ファイルの有無・utf-8 以外の警告）。
+require_keys                            # 必須のキーがあるかを確かめ、無ければどこに何が無いかを報告する。
 
 位置づけ: Stream 本体のモジュール（supervise_base・tri_s19_util 等）には依存しない、Stored 用の共通部品。
 設計意図: Stream が保存したセグメントの CSV（5行のヘッダー）をそのまま学習・分析のデータにできるようにする。ファイル数の多い読込みはキャッシュし、分析を繰り返すときの待ち時間を減らす。
@@ -43,6 +46,79 @@ _HAS_PYARROW = importlib.util.find_spec("pyarrow") is not None  # load_or_create
 def log(msg: str, src: str = "UTIL") -> None:
     ts = dt.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
     print(f"{ts}  [{src}]  {msg}")
+
+
+_JSON_ENCODINGS    = ("utf-8-sig", "cp932", "euc-jp")
+_JSON_ERR_LINE_MAX = 200   # 書式の誤りの報告で表示する、該当行の最大の文字数（長い行は誤りの位置の前後を切り出す）
+
+
+def read_json_safely(filepath: str) -> Tuple[Any, str]:
+    """
+    JSON を読む（Stream の tri_s00_supervise_base.read_json_safely と同じ動き）
+    1. 文字コードの判定: utf-8-sig → cp932 → euc-jp の順に、テキストとして読めるかだけを試す
+    2. JSON の解析: 読めた文字コードで解析する。書式の誤りは別の文字コードで読み直さず、行・列・該当行を付けて報告する
+    Mod: 2026.12.12    By: IWATA,Y.'s Agent AI（新規）
+    Returns: (内容, 使用した文字コード)
+    Raises : FileNotFoundError（ファイルが無い）/ ValueError（文字コードが合わない・書式の誤り）
+    """
+    if not os.path.exists(filepath):
+        raise FileNotFoundError(f"ファイルが見つかりません: {filepath}")
+
+    text, used_enc, error = None, None, None
+    for enc in _JSON_ENCODINGS:
+        try:
+            with open(filepath, mode="r", encoding=enc) as f:
+                text = f.read()
+            used_enc = enc
+            break
+        except UnicodeDecodeError as e:
+            error = e
+    if used_enc is None:
+        raise ValueError(f"文字コードが合いません（{', '.join(_JSON_ENCODINGS)} のどれでも読めません）: {filepath}") from error
+
+    try:
+        return json.loads(text), used_enc
+    except json.JSONDecodeError as e:
+        lines = text.splitlines()
+        line_ = lines[e.lineno - 1] if 0 < e.lineno <= len(lines) else ""
+        if len(line_) > _JSON_ERR_LINE_MAX:
+            start = max(0, e.colno - 1 - _JSON_ERR_LINE_MAX // 2)
+            end   = start + _JSON_ERR_LINE_MAX
+            line_ = ("..." if start > 0 else "") + line_[start:end] + ("..." if end < len(line_) else "")
+        raise ValueError(
+            f"Invalid JSON format: {e.msg} (line {e.lineno}, column {e.colno})  file={filepath}  encoding={used_enc}\n"
+            f"    line {e.lineno}: {line_.strip()}") from e
+
+
+def load_setting(path: str, label: str = "tri_s20_setting.json") -> Dict[str, Any]:
+    """
+    設定ファイルを読む。おかしければ理由の分かる例外を出す（止めない。止めるかどうかは呼んだ側の runner が決める）
+    Mod: 2026.12.12    By: IWATA,Y.'s Agent AI（新規）
+    Returns: 設定の dict（## で始まるキーもそのまま）
+    Raises : FileNotFoundError（ファイルが無い）/ ValueError（文字コード・書式の誤り、いちばん外側が { } でない）
+    """
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"設定ファイル（{label}）が見つかりません: {path}")
+    data, used_enc = read_json_safely(path)
+    if not isinstance(data, dict):
+        raise ValueError(f"{label} のいちばん外側は {{ }}（キーと値の組）にしてください: {path}")
+    if used_enc != "utf-8-sig":
+        log(f"WARNING  {label} を {used_enc} で読みました。UTF-8 で保存してください: {path}", MODULE_NAME)
+    return data
+
+
+def require_keys(d: Any, keys: Sequence[str], where: str) -> None:
+    """
+    d（dict）に keys がすべてあるかを確かめる
+    Mod: 2026.12.12    By: IWATA,Y.'s Agent AI（新規）
+    Raises: ValueError（「{where} に {キー} がありません」。d が dict でないときも、その旨を出す）
+    """
+    if not isinstance(d, dict):
+        raise ValueError(f"{where} は {{ }}（キーと値の組）にしてください（今の値: {d!r}）")
+    missing = [k for k in keys if k not in d]
+    if missing:
+        raise ValueError(f"{where} に {', '.join(missing)} がありません")
+    return None
 
 
 def save_json(

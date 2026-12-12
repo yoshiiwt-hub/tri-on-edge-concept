@@ -4,8 +4,8 @@
 """
 ########################################
 # Model Visualization Runner
-# Ver: 01.a.20261211    By: IWATA,Y.'s Agent AI
-# Mod: 新規作成
+# Ver: 01.b.20261212    By: IWATA,Y.'s Agent AI
+# Mod: 設定ファイルの読み込みを utl.load_setting にし、書式の誤り（行・列）・足りないキーが分かるメッセージで止めるようにした
 ########################################
 学習したモデルの JSON を、設定ファイルで指定して可視化する入口（今は決定木だけ）
 
@@ -21,7 +21,6 @@ viz  # model_viz.MODEL_FILE のモデルを、可視化モジュール（tri_s21
 MODULE_NAME = "Model_Viz_Runner"
 
 """standard library"""
-import json
 import os
 from   pathlib  import Path
 import sys
@@ -43,11 +42,18 @@ import tri_s29_util as utl
 # Helpers
 ########################################
 def _load_setting(json_path: str) -> dict:
-    if not os.path.exists(json_path):
-        print(f"[ERROR] 設定ファイルが見つかりません: {json_path}", flush=True)
+    """設定ファイルを読み、必須のキーを確かめる。おかしければ理由（書式の誤りの行・列、足りないキー）を出して止める"""
+    label = os.path.basename(json_path)
+    try:
+        setting = utl.load_setting(json_path, label)
+        utl.require_keys(setting, ["model_viz"], label)
+        utl.require_keys(setting["model_viz"], ["MODEL_FILE"], f"{label} の model_viz")
+        if not setting["model_viz"]["MODEL_FILE"]:
+            raise ValueError(f"{label} の model_viz.MODEL_FILE に、モデルの JSON のパスを書いてください")
+    except (FileNotFoundError, ValueError) as e:
+        print(f"[ERROR] {e}", flush=True)
         sys.exit(1)
-    with open(json_path, encoding="utf-8") as f:
-        return json.load(f)
+    return setting
 
 def _resolve_path(path_val: str, json_path: str) -> str:
     """相対パスは設定ファイルの場所を基点に解決する（絶対パスはそのまま）"""
@@ -87,10 +93,7 @@ if __name__ == "__main__":
     ################################
     JSON_PATH  = os.path.join(os.path.dirname(__file__), "tri_s20_setting.json")
     setting    = _load_setting(JSON_PATH)
-    MODEL_FILE = (setting.get("model_viz") or {}).get("MODEL_FILE")
-    if not MODEL_FILE:
-        print(f"[ERROR] 設定ファイルの model_viz.MODEL_FILE に、モデルの JSON のパスを書いてください: {JSON_PATH}", flush=True)
-        sys.exit(1)
+    MODEL_FILE = setting["model_viz"]["MODEL_FILE"]
 
     # Visualize
     viz(_resolve_path(MODEL_FILE, JSON_PATH))
