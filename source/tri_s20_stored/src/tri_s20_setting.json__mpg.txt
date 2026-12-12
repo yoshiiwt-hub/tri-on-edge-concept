@@ -36,6 +36,7 @@
         "learn_mt": {
             "## mt_target_col_names" : "単位空間の変数にする列名のリスト（数値の列）。必須。数値の説明変数（5列）すべて。cylinders・origin は categorical のため入れない",
             "mt_target_col_names"    : ["displacement", "horsepower", "weight", "acceleration", "model_year"],
+
             "## title"               : "出力ファイル名の接頭辞。省略時は TITLE",
             "title"                  : "MT_Mpg"
         }
@@ -45,6 +46,7 @@
     "learn_sv": {
         "## LEARN_MODULE"     : "tri_s21_learn_sv_dtree=決定木（分類・回帰）",
         "LEARN_MODULE"        : "tri_s21_learn_sv_dtree",
+
         "## LOAD_FUNC"        : "load_data=1行 = 1件のテーブル。目的変数（col_def の objective の列）が1つ必要",
         "LOAD_FUNC"           : "load_data",
         "LEARN_CONFIG_KEY"    : "learn_dtree",
@@ -53,23 +55,33 @@
         "learn_dtree": {
             "## title"             : "出力ファイル名の接頭辞。省略時は TITLE",
             "title"                : "DTree_Mpg",
+
             "## problem_type"      : "auto=目的変数が numeric なら回帰、categorical なら分類 / clf=分類 / rgr=回帰。省略時は auto。mpg は numeric なので回帰になる",
             "problem_type"         : "auto",
+
             "## feature_col_names" : "特徴量にする列名のリスト。省略すると explanatory の列（numeric / categorical）すべて。この例は省略（すべて使う）",
+
             "## max_depth_list"    : "試す深さ。null=深さを制限しない。交差検証でスコア（分類は F1（weighted）、回帰は R2）が一番良い値を選ぶ（同点なら浅い方）",
-            "max_depth_list"       : [3, 4, 5, 6, null],
+            "max_depth_list"       : [3, 5],
+
             "## min_samples_leaf"  : "葉の最小の件数。データが少ない（392件）ため、細かく分かれすぎないよう 5 にする",
             "min_samples_leaf"     : 5,
+
             "## min_samples_split" : "分岐するための最小の件数。省略時は 2",
             "min_samples_split"    : 10,
+
             "## test_size"         : "テスト用データ（最終評価用）の割合。0=全件を学習に使う。省略時は 0.2",
             "test_size"            : 0.2,
+
             "## cv_folds"          : "max_depth を選ぶ交差検証の分割数（分類は層化）。省略時は 5",
             "cv_folds"             : 5,
+
             "## random_state"      : "乱数の種。同じ値なら同じ結果になる。省略時は 0",
             "random_state"         : 0,
+
             "## prediction_round"  : "回帰の予測値を人が読むための丸め（prediction_rounded）の桁数（四捨五入）。省略時は 3",
             "prediction_round"     : 3
+
         }
     },
 
@@ -77,6 +89,7 @@
     "model_viz": {
         "## MODEL_FILE"  : "learn_sv で作ったモデルの JSON。実際のファイル名（日時の部分）に置き換える。相対パスは本ファイルの場所を基点に解決。絶対パスも可",
         "## MODEL_FILE_2": "木の図の HTML を、モデルの JSON と同じ場所に同じ名前で .html として保存する",
-        "MODEL_FILE"     : "./output/DTree_Mpg_DecisionTree_2_20261211093015.json"
+        "MODEL_FILE"     : "_sample_model/Mpg_DecisionTree_2.json"
+
     }
 }

@@ -103,7 +103,7 @@
             "feature_col_names"    : ["Sin_mean", "Sin_std", "Sin_med", "Sin_min", "Sin_max"],
 
             "## max_depth_list"    : "データが10件（異常は2件）と少ないため、浅い木だけを試す。交差検証でスコア（分類は F1（weighted）、回帰は R2）が一番良い値を選ぶ（同点なら浅い方）",
-            "max_depth_list"       : [1, 2, 3],
+            "max_depth_list"       : [3, 5],
 
             "## min_samples_leaf"  : "葉の最小の件数。省略時は 1",
             "min_samples_leaf"     : 1,
@@ -130,6 +130,7 @@
     "model_viz": {
         "## MODEL_FILE"  : "サンプルモデル。learn_sv で作ったモデルを見るときは、そのファイル名に置き換える。相対パスは本ファイルの場所を基点に解決。絶対パスも可",
         "## MODEL_FILE_2": "木の図の HTML を、モデルの JSON と同じ場所に同じ名前で .html として保存する",
-        "MODEL_FILE"     : "./_sample_model/sample_DecisionTree.json"
+        "MODEL_FILE"     : "_sample_model/Sin_Wave_DecisionTree_2.json"
+
     }
 }
