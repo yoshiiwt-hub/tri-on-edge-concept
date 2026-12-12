@@ -19,6 +19,7 @@
 
 !/src/_sample_model/
 /src/_sample_model/*
+!/src/_sample_model/Sin_wave_ColDef.json
 !/src/_sample_model/Sin_Wave_DecisionTree_2.json
 !/src/_sample_model/Sin_Wave_DecisionTree_2.html
 !/src/_sample_model/Sin_Wave_MT_unit_space.json
@@ -31,6 +32,7 @@
 !/src/_sample_viz/Sin_wave_Layered.html
 !/src/_sample_viz/Sin_wave_Line.html
 !/src/_sample_viz/Sin_wave_Scatter.html
+!/src/_sample_viz/Sin_wave_Stats.xlsx
 
 !/src/load_pp/
 /src/load_pp/*
@@ -67,6 +69,26 @@
 !/src/load_pp/data/sin/sin_wave_\[warn\]_001_2026071715060967_2026071715060967.csv
 !/src/load_pp/data/sin/sin_wave_\[warn\]_008_2026071715071864_2026071715071864.csv
 !/src/load_pp/data/sin/sin_wave_\[warn\]_009_2026071715072711_2026071715072711.csv
+!/src/load_pp/data/sin/sin_wave_\[error\]_105_2026121210003810_2026121210003810.csv
+!/src/load_pp/data/sin/sin_wave_\[error\]_110_2026121210012490_2026121210012490.csv
+!/src/load_pp/data/sin/sin_wave_\[error\]_111_2026121210013420_2026121210013420.csv
+!/src/load_pp/data/sin/sin_wave_\[error\]_118_2026121210023890_2026121210023890.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_102_2026121210000840_2026121210000840.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_104_2026121210002860_2026121210002860.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_106_2026121210004730_2026121210004730.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_108_2026121210010590_2026121210010590.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_109_2026121210011570_2026121210011570.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_113_2026121210015280_2026121210015280.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_114_2026121210020210_2026121210020210.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_115_2026121210021140_2026121210021140.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_116_2026121210022070_2026121210022070.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_117_2026121210022980_2026121210022980.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_119_2026121210024830_2026121210024830.csv
+!/src/load_pp/data/sin/sin_wave_\[normal\]_120_2026121210025760_2026121210025760.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_101_2026121210000000_2026121210000000.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_103_2026121210001760_2026121210001760.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_107_2026121210005640_2026121210005640.csv
+!/src/load_pp/data/sin/sin_wave_\[warn\]_112_2026121210014360_2026121210014360.csv
 
 !/src/eda/
 /src/eda/*
