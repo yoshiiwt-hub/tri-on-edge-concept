@@ -4,8 +4,8 @@
 """
 ########################################
 # Data Load Module [Guard Band Learning Data]
-# Ver: 01.h.20261211    By: IWATA,Y.'s Agent AI
-# Mod: CL の統計量を mode から max に変更。normal のファイルだけを読む load_data_normal / load_wave_data_normal を追加
+# Ver: 01.i.20261212    By: IWATA,Y.'s Agent AI
+# Mod: seg_id / seg_ts_start / seg_ts_end / seg_rows を既定の統計量定義の列にした（tri_s29_calc_stats が固定ヘッダを付けなくなったため。出力は変わらない）
 ########################################
 Stream が保存したセグメントの CSV を読み、分析・学習に使えるデータと列定義にする（Sin_wave のデータセット）
 
@@ -155,6 +155,8 @@ def _default_stat_register_map() -> "tuple[dict, dict]":
     Mod: 2026.08.09    By: IWATA,Y.
     Mod: 2026.12.11    By: IWATA,Y.'s Agent AI（CL を mode から max に変更。異常のセグメントでも CL=1 の行は一部だけのため、
          mode では異常が 0 になっていた）
+    Mod: 2026.12.12    By: IWATA,Y.'s Agent AI（先頭に seg_id / seg_ts_start / seg_ts_end / seg_rows を key の列として追加。
+         tri_s29_calc_stats の build_stats が固定ヘッダを付けなくなったため）
 
     column_register_map の "index": [src_col_idx, "stat_name"] における src_col_idx は、
     load_wave_data() が返す col_def の列インデックス（0始点）と一致させている
@@ -166,7 +168,19 @@ def _default_stat_register_map() -> "tuple[dict, dict]":
     column_register_map: Dict[str, Any] = {}
     out_coldef:           Dict[str, Any] = {}
 
+    # セグメントを表す key の列（0:seg_id 2:seg_ts）
+    key_cols = [
+        ([0,  "first"],   ["seg_id",       "str",  "key", "key", "Segment ID"]),
+        ([2,  "first"],   ["seg_ts_start", "time", "key", "key", "セグメント開始時刻"]),
+        ([2,  "last"],    ["seg_ts_end",   "time", "key", "key", "セグメント終了時刻"]),
+        ([-1, "seg_len"], ["seg_rows",     "int",  "key", "key", "セグメント行数"]),
+    ]
     idx = 0
+    for crm_entry, oc_entry in key_cols:
+        column_register_map[str(idx)] = crm_entry
+        out_coldef[str(idx)] = oc_entry
+        idx += 1
+
     for col_name, src_idx in stat_targets:
         for kind in stat_kinds:
             column_register_map[str(idx)] = [src_idx, kind]
@@ -229,8 +243,9 @@ def _load_stat(
     docstring（column_register_map / output_column のフォーマット）を参照して指定すること。
 
     Returns:
-        df      : pandas.DataFrame（1行=1セグメントの統計量。seg_id/seg_ts_start/seg_ts_end/
-                  seg_rows は常に付与され、それ以降が column_register_map で指定した統計量）
+        df      : pandas.DataFrame（1行=1セグメントの統計量。column_register_map で指定した列。
+                  既定の定義では seg_id/seg_ts_start/seg_ts_end/seg_rows と Sin/Cos/Tan の統計量・CL・LOT。
+                  独自の定義を渡すときは、seg_id 等の列も自分で書く（書かなければ出力されない））
         col_def : {"0": [name, dtype, role, var_type, comment], ...}
     """
     from tri_s29_calc_stats import compile_register_map, build_stats
@@ -294,9 +309,7 @@ def _load_stat(
 
     rows: List[Dict[str, Any]] = []
     for seg_id, seg_df in df.groupby("seg_id", sort=False):
-        # build_stats() は seg[0][0]=seg_id, seg[0][2]=seg_ts_start, seg[-1][2]=seg_ts_end という
-        # 行構造を前提とする。col_keys（col_defの並び順）でリスト化すればこの前提と一致する
-        # （0:seg_id 2:seg_ts のため）。
+        # column_register_map の列番号は col_keys（col_defの並び順）の位置（0:seg_id 2:seg_ts ...）
         seg = seg_df[col_keys].values.tolist()
         stats_dict = build_stats(seg, compiled_map)
         rows.append(stats_dict)
@@ -311,17 +324,10 @@ def _load_stat(
     print(f"df_stat.shape={df_stat.shape}", flush=True)##
     print(f"df_stat.head=\n{df_stat.head()}", flush=True)##
 
-    # ---- 出力col_def組み立て：固定ヘッダ(seg_id/seg_ts_start/seg_ts_end/seg_rows) + out_coldef ----
-    stat_col_def: Dict[str, List[Any]] = {
-        "0": ["seg_id",       "str",  "key", "key", "Segment ID"],
-        "1": ["seg_ts_start", "time", "key", "key", "セグメント開始時刻"],
-        "2": ["seg_ts_end",   "time", "key", "key", "セグメント終了時刻"],
-        "3": ["seg_rows",     "int",  "key", "key", "セグメント行数"],
-    }
-    next_idx = len(stat_col_def)
-    for k in sorted(out_coldef.keys(), key=int):
-        stat_col_def[str(next_idx)] = list(out_coldef[k])
-        next_idx += 1
+    # ---- 出力col_def組み立て：out_coldef を番号順に 0 から振り直す ----
+    stat_col_def: Dict[str, List[Any]] = {}
+    for i, k in enumerate(sorted(out_coldef.keys(), key=int)):
+        stat_col_def[str(i)] = list(out_coldef[k])
 
     print("col_def=", flush=True)##
     for k, v in stat_col_def.items():
