@@ -22,10 +22,10 @@
     ]
   },
   "train_result":{
-    "max_depth":1,
+    "max_depth":3,
     "score":{
       "train":{
-        "n":10,
+        "n":30,
         "accuracy":1.0,
         "f1_weighted":1.0
       },
@@ -33,39 +33,31 @@
     },
     "max_depth_search":[
       {
-        "max_depth":1,
-        "scoring":"f1_weighted",
-        "cv_folds":2,
-        "score_mean":0.8555555555555555,
-        "score_std":0.1444444444444445
-      },
-      {
-        "max_depth":2,
-        "scoring":"f1_weighted",
-        "cv_folds":2,
-        "score_mean":0.8555555555555555,
-        "score_std":0.1444444444444445
-      },
-      {
         "max_depth":3,
         "scoring":"f1_weighted",
         "cv_folds":2,
-        "score_mean":0.8555555555555555,
-        "score_std":0.1444444444444445
+        "score_mean":0.7941919191919191,
+        "score_std":0.08308080808080809
+      },
+      {
+        "max_depth":5,
+        "scoring":"f1_weighted",
+        "cv_folds":2,
+        "score_mean":0.7941919191919191,
+        "score_std":0.08308080808080809
       }
     ],
     "feature_importance":{
-      "Sin_med":1.0,
-      "Sin_mean":0.0,
-      "Sin_std":0.0,
+      "Sin_mean":0.8,
+      "Sin_std":0.2,
+      "Sin_med":0.0,
       "Sin_min":0.0,
       "Sin_max":0.0
     },
     "params":{
       "max_depth_list":[
-        1,
-        2,
-        3
+        3,
+        5
       ],
       "min_samples_leaf":1,
       "min_samples_split":2,
@@ -75,25 +67,25 @@
       "random_state":0,
       "prediction_round":3
     },
-    "n_data":10,
-    "created_at":"20261211122045"
+    "n_data":30,
+    "created_at":"20261212202514"
   },
   "model_detail":{
-    "n_nodes":3,
-    "n_leaves":2,
-    "depth":1,
+    "n_nodes":5,
+    "n_leaves":3,
+    "depth":2,
     "nodes":[
       {
         "node":0,
-        "feature":"Sin_med",
-        "threshold":5.09660005569458,
-        "condition":"Sin_med <= 5.0966",
+        "feature":"Sin_mean",
+        "threshold":4.908200025558472,
+        "condition":"Sin_mean <= 4.9082",
         "depth":0,
         "is_leaf":false,
         "parent":null,
         "child_if_true":1,
-        "child_if_false":2,
-        "samples":10,
+        "child_if_false":4,
+        "samples":30,
         "samples_ratio":1.0,
         "class_ratio":{
           "0":0.8,
@@ -102,10 +94,27 @@
       },
       {
         "node":1,
+        "feature":"Sin_std",
+        "threshold":66.0265998840332,
+        "condition":"Sin_std <= 66.0266",
         "depth":1,
-        "is_leaf":true,
+        "is_leaf":false,
         "parent":0,
-        "samples":8,
+        "child_if_true":2,
+        "child_if_false":3,
+        "samples":25,
+        "samples_ratio":0.8333,
+        "class_ratio":{
+          "0":0.96,
+          "1":0.04
+        }
+      },
+      {
+        "node":2,
+        "depth":2,
+        "is_leaf":true,
+        "parent":1,
+        "samples":24,
         "samples_ratio":0.8,
         "prediction":0,
         "class_ratio":{
@@ -114,12 +123,25 @@
         }
       },
       {
-        "node":2,
+        "node":3,
+        "depth":2,
+        "is_leaf":true,
+        "parent":1,
+        "samples":1,
+        "samples_ratio":0.0333,
+        "prediction":1,
+        "class_ratio":{
+          "0":0.0,
+          "1":1.0
+        }
+      },
+      {
+        "node":4,
         "depth":1,
         "is_leaf":true,
         "parent":0,
-        "samples":2,
-        "samples_ratio":0.2,
+        "samples":5,
+        "samples_ratio":0.1667,
         "prediction":1,
         "class_ratio":{
           "0":0.0,
@@ -131,15 +153,20 @@
       {
         "path_no":0,
         "prediction":0,
-        "leaf_depth":1,
-        "leaf_node":1,
-        "samples":8,
+        "leaf_depth":2,
+        "leaf_node":2,
+        "samples":24,
         "samples_ratio":0.8,
         "path":[
           {
             "depth":0,
             "node":0,
-            "condition":"Sin_med <= 5.0966"
+            "condition":"Sin_mean <= 4.9082"
+          },
+          {
+            "depth":1,
+            "node":1,
+            "condition":"Sin_std <= 66.0266"
           }
         ]
       },
@@ -147,14 +174,34 @@
         "path_no":1,
         "prediction":1,
         "leaf_depth":1,
-        "leaf_node":2,
-        "samples":2,
-        "samples_ratio":0.2,
+        "leaf_node":4,
+        "samples":5,
+        "samples_ratio":0.1667,
         "path":[
           {
             "depth":0,
             "node":0,
-            "condition":"Sin_med > 5.0966"
+            "condition":"Sin_mean > 4.9082"
+          }
+        ]
+      },
+      {
+        "path_no":2,
+        "prediction":1,
+        "leaf_depth":2,
+        "leaf_node":3,
+        "samples":1,
+        "samples_ratio":0.0333,
+        "path":[
+          {
+            "depth":0,
+            "node":0,
+            "condition":"Sin_mean <= 4.9082"
+          },
+          {
+            "depth":1,
+            "node":1,
+            "condition":"Sin_std > 66.0266"
           }
         ]
       }
