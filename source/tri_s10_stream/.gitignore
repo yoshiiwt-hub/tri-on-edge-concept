@@ -115,6 +115,7 @@
 !/_test/test_s12_act_sqlite_alive.py
 !/_test/test_s12_act_tmpl_queue_stats.py
 !/_test/test_s12_act_viz_tk_graph_csv.py
+!/_test/test_s19_ack.py
 
 !/_test/sample_server/
 /_test/sample_server/*

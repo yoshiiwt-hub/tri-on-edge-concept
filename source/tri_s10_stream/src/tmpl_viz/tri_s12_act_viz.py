@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [Viz Demo]
-# Ver: 05.d.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string、決まり文句の func_qmode などを削除。動作は変えない）
+# Ver: 05.e.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack の拡張子が ack_ext にかかわらず .done になる不具合を直した（ack は tri_s19_util.make_ack_file で作る。done モードのみ）
 ########################################
 セグメントの波形をグラフにして見せる、可視化のデモ
 
@@ -75,6 +75,7 @@ except ModuleNotFoundError:
 
 """local module"""
 from   src.tri_s01_error_if       import ErrorIF, SIGNAL_STOP
+import src.tri_s19_util        as utl
 
 """system dir, file"""
 system_root = base.get_system_root()
@@ -113,7 +114,10 @@ def a_plot_segment_trigger(
         target_loc   = base.resolve_act_col(config.get("plot_target_loc", 0), col_def, "plot_target_loc")  # Find と同じ列番号 → 行の中の位置
         save_dir = os.path.join(system_root, config.get("save_dir", "output"))####
         os.makedirs(save_dir, exist_ok=True)
-        ack_ext  = config.get("ack_ext", "")
+        ack_cfg  = utl.get_ack_config(config)  # ack ファイル（判定が無いため done モードのみ）
+        if ack_cfg["mode"] == "judge":
+            base.output_log(MODULE_NAME, "WARNING  ack_mode='judge' は判定のある Act だけで使えます。done モード（ack_ext）として動きます", log_file)
+        base.output_log(MODULE_NAME, f"ack_cfg={ack_cfg}", log_file)
         
         """Plot Confog"""
         plot_config  = config.get("plot_config", {})
@@ -182,9 +186,7 @@ def a_plot_segment_trigger(
                 gc.collect()
             
             """make Ack file"""
-            if ack_ext:
-                time.sleep(0.5)
-                with open(f"{save_dir}/seg_{file_counter:03}_{seg_id}.png.done", "w"): pass
+            utl.make_ack_file(filename, ack_cfg)
             
             base.output_log(MODULE_NAME, f"Saved segment plot: {filename}  (len={len(values)})")
             file_counter += 1

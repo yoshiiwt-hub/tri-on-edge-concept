@@ -4,13 +4,14 @@
 """
 ########################################
 # Utility Module
-# Ver: 02.y.20261124    By: IWATA,Y.'s Agent AI
-# Mod: ファイル安定チェックの間隔を短くした（IWATA, Y.）。間隔を引数 interval_sec で変えられるようにし、省略時は 0.2 秒にした（IWATA,Y.'s Agent AI）
+# Ver: 02.z.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack ファイルの設定を読む get_ack_config と、ack ファイルを作る make_ack_file を追加（done / judge モード）
 ########################################
 複数のトリガーで繰り返し使う、ファイル・フォルダ・SQLite・テキスト処理の部品集
 
 主要関数:
 list_files / check_file_stability_retry     # 対象のファイルを列挙し、書込みが終わったかを確かめる。
+get_ack_config / make_ack_file              # ack ファイルの設定を読み、保存したファイルの ack を作る（Act の出力用）。
 parse_dir_setting / get_dir_from_value      # フォルダの設定（固定のパス、または列の値）を読む。
 get_make_subdir                             # copy / move 先に再現する元ファイルのフォルダ名を返す。
 parse_delimited_text                        # CSV・TSV 等の区切りテキストを読み、レコードのリストにする。
@@ -109,6 +110,66 @@ def check_ack_file_exists(ack_ext: str, file_path: str) -> bool:
         return True
     else:
         return os.path.exists(f"{file_path}.{ack_ext}")
+
+
+ACK_MODES = ("done", "judge")
+
+
+def get_ack_config(config: Dict[str, Any]) -> Dict[str, str]:
+    """
+    Act の ack ファイルの設定を読み、検証する（Act の起動時に1回呼ぶ。不正な設定は ValueError）
+      ack_mode        : done（既定）= 保存し終えたら {ファイル}.{ack_ext} を作る
+                        judge       = 判定の結果で拡張子を変える（正常 ack_ext_normal / 異常 ack_ext_anomaly）
+      ack_ext         : done モードの拡張子。空なら ack を作らない
+      ack_ext_normal  : judge モードで正常のときの拡張子。空なら正常のときは作らない
+      ack_ext_anomaly : judge モードで異常のときの拡張子。空なら異常のときは作らない
+    拡張子の先頭の「.」は取り除く（Find の ack_file_ext と同じ。".done" と "done" は同じ）
+    返り値: {"mode": ..., "ext": ..., "ext_normal": ..., "ext_anomaly": ...}
+    Mod: 2026.12.12    By: IWATA,Y.'s Agent AI（新規）
+    """
+    def _ext(key: str) -> str:
+        val = config.get(key, "")
+        if val is None:
+            return ""
+        if not isinstance(val, str):
+            raise ValueError(f"{key}={val!r} must be a string")
+        return val.strip().lstrip(".")
+
+    mode = str(config.get("ack_mode", "done") or "done").strip()
+    if mode not in ACK_MODES:
+        raise ValueError(f"ack_mode={mode!r} is invalid. Use one of {list(ACK_MODES)}")
+    ack_cfg = {"mode": mode, "ext": _ext("ack_ext"),
+               "ext_normal": _ext("ack_ext_normal"), "ext_anomaly": _ext("ack_ext_anomaly")}
+    if mode == "judge":
+        if not ack_cfg["ext_normal"] and not ack_cfg["ext_anomaly"]:
+            raise ValueError("ack_mode='judge' requires ack_ext_normal and/or ack_ext_anomaly")
+        if ack_cfg["ext_normal"] == ack_cfg["ext_anomaly"]:
+            raise ValueError(f"ack_ext_normal and ack_ext_anomaly must be different (both {ack_cfg['ext_normal']!r})")
+    return ack_cfg
+
+
+def make_ack_file(file_path: str, ack_cfg: Dict[str, str], anomaly: Optional[int] = None, wait_sec: float = 0.5) -> Optional[str]:
+    """
+    保存したファイルの ack ファイルを作る（get_ack_config の結果を渡す）
+      done モード : {file_path}.{ext}
+      judge モード: anomaly が 1 なら {file_path}.{ext_anomaly}、それ以外なら {file_path}.{ext_normal}
+                    （anomaly が None のとき＝判定の無い Act は、done モードと同じ扱い）
+    拡張子が空なら作らない。作る前に wait_sec 秒待つ（受け取る側が書き込み途中のファイルを読まないように）
+    返り値: 作った ack ファイルのパス（作らなかったときは None）
+    Mod: 2026.12.12    By: IWATA,Y.'s Agent AI（新規）
+    """
+    if ack_cfg.get("mode") == "judge" and anomaly is not None:
+        ext = ack_cfg.get("ext_anomaly", "") if anomaly == 1 else ack_cfg.get("ext_normal", "")
+    else:
+        ext = ack_cfg.get("ext", "")
+    if not ext:
+        return None
+    if wait_sec > 0:
+        time.sleep(wait_sec)
+    ack_path = f"{file_path}.{ext}"
+    with open(ack_path, "w"):
+        pass
+    return ack_path
 
 
 STABLE_CHECK_SEC_DEFAULT = 0.2   # ファイル安定チェックの間隔（秒）の既定値。各トリガーの設定 stable_check_sec を省略したときに使う

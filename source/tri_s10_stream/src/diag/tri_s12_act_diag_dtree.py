@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [Decision Tree Diagnosis]
-# Ver: 01.a.20261211    By: IWATA,Y.'s Agent AI
-# Mod: 新規作成
+# Ver: 01.b.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack_ext の先頭の「.」を取り除くようにした（".done" で ..done にならない）。ack_mode（done / judge）を追加し、judge では正常・異常で ack の拡張子を変える
 ########################################
 波形の統計量から、Stored で学習した決定木で予測し、予測値を judge で判定して、異常を見つける
 
@@ -34,7 +34,6 @@ import queue
 import struct
 import sys
 import threading
-import time
 import traceback
 from   typing   import Any, Dict, List, Optional, Tuple
 
@@ -284,7 +283,8 @@ def a_dtree_diag_trigger(
         encode_  = config.get("encode", "utf-8")
         normal_file_pfx  = config.get("normal_file_pfx",  "dtreediag_normal")
         anomaly_file_pfx = config.get("anomaly_file_pfx", "dtreediag_anomaly")
-        ack_ext  = config.get("ack_ext", "")
+        ack_cfg  = utl.get_ack_config(config)  # ack ファイル（done / judge モード）
+        base.output_log(MODULE_NAME, f"ack_cfg={ack_cfg}", log_file)
         filename_tokens = config.get("filename_tokens")  # 省略時は従来のファイル名形式
         base.output_log(MODULE_NAME, f"filename_tokens={filename_tokens}", log_file)
 
@@ -494,10 +494,7 @@ def a_dtree_diag_trigger(
                 writer.writerow([seg_id, anomaly, json.dumps(val_dict, ensure_ascii=False, default=str)])
 
             """make Ack file"""
-            if ack_ext:
-                time.sleep(0.5)
-                with open(f"{filepath}.{ack_ext}", "w") as f:
-                    pass
+            utl.make_ack_file(filepath, ack_cfg, anomaly)
 
             base.output_log(MODULE_NAME,
                 f"{filename} 保存完了: id={seg_id}  model={model_key!r}  {pred_key}={result[pred_key]!r}  anomaly={anomaly}  "

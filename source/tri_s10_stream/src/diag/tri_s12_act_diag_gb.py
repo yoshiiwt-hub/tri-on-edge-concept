@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [Guard Band Diagnosis]
-# Ver: 02.e.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string、決まり文句の func_qmode などを削除。動作は変えない）
+# Ver: 02.f.20261212    By: IWATA,Y.'s Agent AI
+# Mod: ack の拡張子が ack_ext にかかわらず .done になる不具合を直した。ack_mode（done / judge）を追加し、judge では正常・異常で ack の拡張子を変える
 ########################################
 波形を、事前に学習したガードバンド（上限・下限の帯）と比べて、異常な波形をエッジで見つける
 
@@ -27,7 +27,6 @@ import os
 import queue
 import sys
 import threading
-import time
 import traceback
 from   typing   import Any, Dict, List, Tuple, Optional
 
@@ -219,7 +218,8 @@ def a_gb_diag_trigger(
         os.makedirs(save_dir, exist_ok=True)
         encode_  = config.get("encode", "utf-8")
         file_pfx = config.get("file_pfx", "gbdiag")
-        ack_ext  = config.get("ack_ext", "")
+        ack_cfg  = utl.get_ack_config(config)  # ack ファイル（done / judge モード）
+        base.output_log(MODULE_NAME, f"ack_cfg={ack_cfg}", log_file)
         filename_tokens = config.get("filename_tokens")  # 省略時は従来のファイル名形式のまま
         base.output_log(MODULE_NAME, f"filename_tokens={filename_tokens}", log_file)
 
@@ -451,10 +451,7 @@ def a_gb_diag_trigger(
                 ])
 
             """make Ack file"""
-            if ack_ext:
-                time.sleep(0.5)
-                with open(f"{filepath}.done", "w") as f:
-                    pass
+            utl.make_ack_file(filepath, ack_cfg, anomaly_wave)
 
             base.output_log(MODULE_NAME,
                 f"{filename} 保存完了: id={seg_id}  n_points={n_points}  "
@@ -483,10 +480,7 @@ def a_gb_diag_trigger(
                             output_row = row_val + device_info_to_add
                         writer.writerow(output_row)
 
-                if ack_ext:
-                    time.sleep(0.5)
-                    with open(f"{wave_filepath}.done", "w") as f:
-                        pass
+                utl.make_ack_file(wave_filepath, ack_cfg, anomaly_wave)
 
                 base.output_log(MODULE_NAME,
                     f"{wave_filename} 波形保存完了: id={seg_id}  anomaly_wave={anomaly_wave}  "
