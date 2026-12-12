@@ -1,0 +1,82 @@
+{
+    "##_about"  : "設定例（データセット: Wine）：src/tri_s20_setting.json にコピーして使う。4つの runner（EDA・教師なし学習・教師あり学習・モデルの可視化）の設定をすべて持つ",
+    "##_about_2": "データ：sklearn のワインのデータ（178件）。目的変数 quality（categorical：3種類の品種）",
+    "##_about_3": "キー名が ## で始まる項目は説明（コメント）。どの処理も読まない。「##キー名」の形の項目は、省略できる項目の例",
+
+    "## TITLE"  : "load_pp/wine.py を読む（TITLE の lower() のモジュール）。出力ファイル名の接頭辞にも使う（例: Wine_ColDef.json）",
+    "TITLE"     : "Wine",
+
+    "## OUTDIR" : "出力先。相対パスは本ファイルの場所を基点に解決。絶対パスも可。無ければ作成する。学習（learn / learn_sv）の出力先にも使う",
+    "OUTDIR"    : "./output/",
+
+    "## eda" : "---- EDA（tri_s20_eda_runner.py）の設定 ----",
+    "eda": {
+        "## INTERACT_MODE" : "offline=グラフを OUTDIR に HTML で保存する（ブラウザで開かない） / online=その場でブラウザに表示する（表示できる環境が必要）。省略時は online",
+        "INTERACT_MODE"    : "offline",
+
+        "## graph_to_viz"  : "dist=箱ひげ・分布 / line=折れ線 / scat=散布図 / overlap=波形の重ね合わせ。dist / line / scat を指定すると、統計量の Excel（{TITLE}_Stats.xlsx）もあわせて出力する",
+        "## graph_to_viz_2": "wine は波形のデータではない（load_wave_data が無い）ため、overlap は入れない",
+        "graph_to_viz"     : ["dist", "scat", "line"]
+    },
+
+    "## learn" : "---- 教師なし学習（tri_s20_learn_us_runner.py）の設定 ----",
+    "learn": {
+        "## LEARN_MODULE"     : "tri_s21_learn_us_mt=MT 法の単位空間 / tri_s21_learn_us_gb=ガードバンド（波形のデータのみ）",
+        "LEARN_MODULE"        : "tri_s21_learn_us_mt",
+
+        "## LOAD_FUNC"        : "load_data=全件。この例では全件を1つの集団とみなして単位空間を作る",
+        "LOAD_FUNC"           : "load_data",
+
+        "## LEARN_CONFIG_KEY" : "LEARN_MODULE に合わせて、下のどの設定を渡すか: learn_mt",
+        "LEARN_CONFIG_KEY"    : "learn_mt",
+
+        "## learn_gb"         : "ガードバンド（tri_s21_learn_us_gb）は、セグメント内の行位置（seg_index）ごとに上限・下限を作るため、波形のデータ（sin_wave）でしか使えない。wine には入れない",
+
+        "## learn_mt"   : "出力：{title}_unit_space_{日時}.json（Stream の tri_s12_act_diag_mt の unit_space_json に指定する）",
+        "learn_mt": {
+            "## mt_target_col_names" : "単位空間の変数にする列名のリスト（数値の列）。必須。数値の説明変数（13列）すべて",
+            "mt_target_col_names"    : ["alcohol", "malic_acid", "ash", "alcalinity_of_ash", "magnesium", "total_phenols", "flavanoids", "nonflavanoid_phenols", "proanthocyanins", "color_intensity", "hue", "od280od315", "proline"],
+            "## title"               : "出力ファイル名の接頭辞。省略時は TITLE",
+            "title"                  : "MT_Wine"
+        }
+    },
+
+    "## learn_sv" : "---- 教師あり学習（tri_s20_learn_sv_runner.py）の設定 ----",
+    "learn_sv": {
+        "## LEARN_MODULE"     : "tri_s21_learn_sv_dtree=決定木（分類・回帰）",
+        "LEARN_MODULE"        : "tri_s21_learn_sv_dtree",
+        "## LOAD_FUNC"        : "load_data=1行 = 1件のテーブル。目的変数（col_def の objective の列）が1つ必要",
+        "LOAD_FUNC"           : "load_data",
+        "LEARN_CONFIG_KEY"    : "learn_dtree",
+
+        "## learn_dtree" : "出力：{title}_DecisionTree_{format_version}_{日時}.json（人が見る用・Stream の推論用を兼ねる。model_info / train_result / model_detail（nodes / paths））",
+        "learn_dtree": {
+            "## title"             : "出力ファイル名の接頭辞。省略時は TITLE",
+            "title"                : "DTree_Wine",
+            "## problem_type"      : "auto=目的変数が numeric なら回帰、categorical なら分類 / clf=分類 / rgr=回帰。省略時は auto。quality は categorical なので分類になる",
+            "problem_type"         : "auto",
+            "## feature_col_names" : "特徴量にする列名のリスト。省略すると explanatory の列（numeric / categorical）すべて。この例は省略（すべて使う）",
+            "## max_depth_list"    : "試す深さ。null=深さを制限しない。交差検証でスコア（分類は F1（weighted）、回帰は R2）が一番良い値を選ぶ（同点なら浅い方）",
+            "max_depth_list"       : [2, 3, 4, 5, null],
+            "## min_samples_leaf"  : "葉の最小の件数。省略時は 1",
+            "min_samples_leaf"     : 1,
+            "## min_samples_split" : "分岐するための最小の件数。省略時は 2",
+            "min_samples_split"    : 2,
+            "## test_size"         : "テスト用データ（最終評価用）の割合。0=全件を学習に使う。省略時は 0.2",
+            "test_size"            : 0.2,
+            "## cv_folds"          : "max_depth を選ぶ交差検証の分割数（分類は層化）。省略時は 5",
+            "cv_folds"             : 5,
+            "## random_state"      : "乱数の種。同じ値なら同じ結果になる。省略時は 0",
+            "random_state"         : 0,
+            "## prediction_round"  : "回帰の予測値を人が読むための丸め（prediction_rounded）の桁数（四捨五入）。省略時は 3",
+            "prediction_round"     : 3
+        }
+    },
+
+    "## model_viz" : "---- モデルの可視化（tri_s20_model_viz_runner.py）の設定 ----",
+    "model_viz": {
+        "## MODEL_FILE"  : "learn_sv で作ったモデルの JSON。実際のファイル名（日時の部分）に置き換える。相対パスは本ファイルの場所を基点に解決。絶対パスも可",
+        "## MODEL_FILE_2": "木の図の HTML を、モデルの JSON と同じ場所に同じ名前で .html として保存する",
+        "MODEL_FILE"     : "./output/DTree_Wine_DecisionTree_2_20261211093015.json"
+    }
+}

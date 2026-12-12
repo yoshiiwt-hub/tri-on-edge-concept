@@ -8,13 +8,12 @@
 !/src/tri_s20_learn_sv_runner.py
 !/src/tri_s20_model_viz_runner.py
 !/src/tri_s20_setting.json
-!/src/tri_s20_setting.json__eda.txt
-!/src/tri_s20_setting.json__learn_us.txt
-!/src/tri_s20_setting.json__learn_sv.txt
-!/src/tri_s20_setting.json__model_viz.txt
-!/src/tri_s20_setting.json__learn_sv_sin.txt
-!/src/tri_s20_setting.json__learn_us_mt_sin.txt
-!/src/tri_s20_setting.json__learn_us_gb_sin.txt
+!/src/tri_s20_setting.json__sin_wave.txt
+!/src/tri_s20_setting.json__wine.txt
+!/src/tri_s20_setting.json__mpg.txt
+!/src/tri_s20_setting.json__diamonds.txt
+!/src/tri_s20_setting.json__autompg2.txt
+!/src/tri_s20_setting.json__glucose.txt
 !/src/tri_s29_calc_stats.py
 !/src/tri_s29_util.py
 
@@ -23,6 +22,7 @@
 !/src/_sample_model/sample_DecisionTree.json
 !/src/_sample_model/sample_unit_space.json
 !/src/_sample_model/sample_GB_Def.csv
+!/src/_sample_model/sample_GB_Plot.png
 
 !/src/load_pp/
 /src/load_pp/*

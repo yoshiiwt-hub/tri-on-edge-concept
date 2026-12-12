@@ -4,8 +4,8 @@
 """
 ########################################
 # Decision Tree Visualization (plotly)
-# Ver: 01.a.20261211    By: IWATA,Y.'s Agent AI
-# Mod: 新規作成
+# Ver: 01.b.20261212    By: IWATA,Y.'s Agent AI
+# Mod: モデルの JSON の読み込みを utl.read_json_safely にし、書式の誤りの行・列が分かるようにした
 ########################################
 決定木の学習結果（tri_s21_learn_sv_dtree の JSON）を、plotly で木の図（HTML）にする
 
@@ -29,7 +29,6 @@ MODULE_NAME = "VIZ_DTREE"
 
 """standard library"""
 import argparse
-import json
 import os
 import sys
 from   pathlib import Path
@@ -56,9 +55,10 @@ SUPPORTED_FORMAT_VERSION = 2
 # 読込み
 ########################################
 def load_model_json(json_path: str) -> Dict[str, Any]:
-    """決定木の JSON を読み、形式（format・format_version）と必要なキーを確かめる"""
-    with open(json_path, encoding="utf-8-sig") as f:
-        model = json.load(f)
+    """決定木の JSON を読み、形式（format・format_version）と必要なキーを確かめる（書式の誤りは行・列を付けた ValueError）"""
+    model, _ = utl.read_json_safely(json_path)
+    if not isinstance(model, dict):
+        raise ValueError(f"決定木の JSON のいちばん外側は {{ }} にしてください: {json_path}")
 
     info = model.get("model_info", {})
     if info.get("format") != SUPPORTED_FORMAT or info.get("format_version") != SUPPORTED_FORMAT_VERSION:

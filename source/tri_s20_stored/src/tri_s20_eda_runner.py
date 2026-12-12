@@ -4,8 +4,8 @@
 """
 ########################################
 # EDA Runner
-# Ver: 01.h.20261128    By: IWATA,Y.'s Agent AI
-# Mod: IS_WAVE を廃止。波形として読めるかは読み込みモジュールに load_wave_data があるか（is_wave）で判定し、波形の重ね合わせは graph_to_viz の overlap で指定する形に変更
+# Ver: 01.i.20261212    By: IWATA,Y.'s Agent AI
+# Mod: 設定ファイルの読み込みを utl.load_setting にし、書式の誤り（行・列）・足りないキーが分かるメッセージで止めるようにした
 ########################################
 蓄積したデータを読み込み、探索的データ分析（EDA）の統計表とグラフをまとめて作る入口
 
@@ -25,7 +25,6 @@ MODULE_NAME = "Eda_Runner"
 
 """standard library"""
 import importlib
-import json
 import os
 from   pathlib  import Path
 import sys
@@ -48,11 +47,16 @@ import tri_s29_util as utl
 # Helpers
 ########################################
 def _load_setting(json_path: str) -> dict:
-    if not os.path.exists(json_path):
-        print(f"[ERROR] 設定ファイルが見つかりません: {json_path}", flush=True)
+    """設定ファイルを読み、必須のキーを確かめる。おかしければ理由（書式の誤りの行・列、足りないキー）を出して止める"""
+    label = os.path.basename(json_path)
+    try:
+        setting = utl.load_setting(json_path, label)
+        utl.require_keys(setting, ["TITLE", "OUTDIR", "eda"], label)
+        utl.require_keys(setting["eda"], ["INTERACT_MODE"], f"{label} の eda")
+    except (FileNotFoundError, ValueError) as e:
+        print(f"[ERROR] {e}", flush=True)
         sys.exit(1)
-    with open(json_path, encoding="utf-8") as f:
-        return json.load(f)
+    return setting
 
 def _resolve_outdir(outdir_val: str, json_path: str) -> str:
     if os.path.isabs(outdir_val):
