@@ -4,6 +4,9 @@
 """
 ########################################
 # Decision Tree Learning (Classifier / Regressor)
+# Ver: 01.c.20261215    By: IWATA,Y.'s Agent AI
+# Mod: ファイル名を [dataset_title]_sv_DTree_v{MODEL_FORMAT_VERSION}.json にした（日時を付けない。同名のファイルがあれば飛ばす）。設定の title は使わない。
+#      model_info に dataset_info（dataset_title / dataset_module / dataset_comment）を入れる
 # Ver: 01.b.20261210    By: IWATA,Y.'s Agent AI
 # Mod: 出力を1つの JSON（model_info / train_result / model_detail（nodes / paths））にした。prediction_rounded（prediction_round 桁で四捨五入）を追加。
 #      ファイル名を {title}_{MODEL_TYPE}_{MODEL_FORMAT_VERSION}_{日時}.json にした
@@ -16,9 +19,10 @@ search_max_depth    # max_depth_list の値を、学習用データの交差検�
 export_model_json   # 出力の dict（model_info / train_result / model_detail）を作る。
 predict_from_model  # 出力の dict（model_detail.nodes）で、標準ライブラリだけで1行を推論する（Stream の Act を作るときの見本）。
 
-位置づけ: 出力の {title}_DecisionTree_{format_version}_{日時}.json（例: DTree_Mpg_DecisionTree_2_20261211093015.json）は、人が分岐を確かめるのにも、Stream の推論にも使う。教師なし学習（MT 法・ガードバンド）の入口は tri_s20_learn_us_runner。
+位置づけ: 出力の [dataset_title]_sv_DTree_v{format_version}.json（例: Mpg_sv_DTree_v2.json）は、人が分岐を確かめるのにも、Stream の推論にも使う。教師なし学習（MT 法・ガードバンド）の入口は tri_s20_learn_us_runner。
 出力の構成:
     model_info   : format（TriOnEdge_DecisionTree）/ format_version（JSON の構成の版）/ generator（作ったモジュールと、そのコードの Ver）/
+                   dataset_info（dataset_title / dataset_module / dataset_comment。runner から渡されたときだけ）/
                    problem_type / target / feature_col_names / category_map（分類は classes も）
     train_result : max_depth / score / max_depth_search / feature_importance / params / n_data / created_at
     model_detail : n_nodes / n_leaves / depth / nodes（ノードの一覧）/ paths（葉までの道筋の一覧。prediction の小さい順。分類はクラスの順）
@@ -63,7 +67,8 @@ if str(sys_dir) not in sys.path: sys.path.insert(0, str(sys_dir))
 import tri_s29_util as utl
 
 
-MODEL_TYPE           = "DecisionTree"            # 出力ファイル名にも使う
+MODEL_TYPE           = "DecisionTree"            # format の名前に使う
+FILE_KIND            = "DTree"                   # 出力ファイル名の種別（[dataset_title]_sv_DTree_v2.json）
 MODEL_FORMAT         = f"TriOnEdge_{MODEL_TYPE}"
 MODEL_FORMAT_VERSION = 2  # JSON の構成を変えたときだけ上げる（コードの Ver とは別）
 
@@ -218,7 +223,7 @@ def _module_version() -> Optional[str]:
 
 def export_model_json(model, problem_type: str, target: str, feature_cols: List[str],
                       category_map: Dict[str, List[str]], train_result: Dict[str, Any],
-                      prediction_round: int = 3) -> Dict[str, Any]:
+                      prediction_round: int = 3, dataset_info: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """
     出力の dict（model_info / train_result / model_detail）を作る
     threshold・prediction は丸めない（推論結果を sklearn と一致させるため）。人が読む condition・prediction_rounded は丸める
@@ -291,6 +296,7 @@ def export_model_json(model, problem_type: str, target: str, feature_cols: List[
         "format": MODEL_FORMAT,
         "format_version": MODEL_FORMAT_VERSION,
         "generator": {"module": Path(__file__).stem, "version": _module_version()},
+        **({"dataset_info": dataset_info} if dataset_info else {}),  # どのデータで作ったか（人が見るため。推論では使わない）
         "problem_type": problem_type,
         "target": target,
         "feature_col_names": feature_cols,
@@ -361,13 +367,15 @@ def predict_from_model(model: Dict[str, Any], row: Dict[str, Any]) -> Any:
 def main(TITLE: str, df: pd.DataFrame, col_def: Dict[str, Any], config: Dict[str, Any]) -> Tuple[Any, Dict[str, Any]]:
     """
     tri_s20_learn_sv_runner.py から呼び出されるエントリポイント（引数は tri_s21_learn_us_mt.main と同じ構成）
-    Returns: 学習したモデル（sklearn）, 出力の dict（保存した JSON と同じ内容）
+    Returns: 学習したモデル（sklearn）, 出力の dict（保存した JSON と同じ内容）。同名のファイルがあれば学習せずに (None, None)
     """
     utl.log("学習開始", MODULE_NAME)
 
     try:
-        title  = config.get("title", TITLE)
-        outdir = config.get("outdir", "./output/")
+        outdir   = config.get("outdir", "./output/")
+        out_path = os.path.join(outdir, utl.out_name(TITLE, "sv", FILE_KIND, f"v{MODEL_FORMAT_VERSION}", ".json"))
+        if utl.skip_if_exists(out_path, MODULE_NAME):
+            return None, None
 
         target, problem_type, feature_cols, cat_cols = _resolve_columns(df, col_def, config)
         utl.log(f"target={target}  problem_type={problem_type}  features({len(feature_cols)})={feature_cols}  category={cat_cols}", MODULE_NAME)
@@ -421,10 +429,10 @@ def main(TITLE: str, df: pd.DataFrame, col_def: Dict[str, Any], config: Dict[str
             "n_data": int(len(df_)),
             "created_at": ts,
         }
-        out = export_model_json(model, problem_type, target, feature_cols, category_map, train_result, prediction_round)
+        out = export_model_json(model, problem_type, target, feature_cols, category_map, train_result, prediction_round,
+                                config.get("dataset_info"))
 
         os.makedirs(outdir, exist_ok=True)
-        out_path = os.path.join(outdir, f"{title}_{MODEL_TYPE}_{MODEL_FORMAT_VERSION}_{ts}.json")
         utl.save_json(out, out_path, enc_="utf-8")
         utl.log(f"モデルを保存: {out_path}  ノード数={model.tree_.node_count}  葉の数={model.get_n_leaves()}  深さ={model.get_depth()}", MODULE_NAME)
 
@@ -453,7 +461,7 @@ if __name__ == "__main__":
             files = sorted(os.listdir(tmp))
             with open(os.path.join(tmp, files[0]), encoding="utf-8") as f:
                 saved = json.load(f)  # 保存したファイルから読み直して確かめる
-        assert len(files) == 1 and re.fullmatch(rf"{re.escape(name)}_DecisionTree_2_\d{{14}}\.json", files[0]), files
+        assert files == [f"{name}_sv_DTree_v2.json"], files
         assert list(saved.keys()) == ["model_info", "train_result", "model_detail"], list(saved.keys())
         info, detail = saved["model_info"], saved["model_detail"]
         problem_type = info["problem_type"]
@@ -532,6 +540,15 @@ if __name__ == "__main__":
         _, out_t = main("Tie", df_w, cd_w, {**cfg, "max_depth_list": [None, 8, 5], "outdir": tmp})
     assert len({round(r["score_mean"], 12) for r in out_t["train_result"]["max_depth_search"]}) == 1, out_t["train_result"]["max_depth_search"]
     assert out_t["train_result"]["max_depth"] == 5, out_t["train_result"]["max_depth"]
+
+    # dataset_info を model_info に入れる／同名のファイルがあれば学習せずに飛ばす
+    with tempfile.TemporaryDirectory() as tmp:
+        dinfo = {"dataset_title": "Info", "dataset_module": "wine.py", "dataset_comment": "テスト"}
+        _, out_i = main("Info", df_w, cd_w, {**cfg, "max_depth_list": [3], "outdir": tmp, "dataset_info": dinfo})
+        assert out_i["model_info"]["dataset_info"] == dinfo and list(out_i["model_info"])[3] == "dataset_info"
+        mtime = os.path.getmtime(os.path.join(tmp, "Info_sv_DTree_v2.json"))
+        assert main("Info", df_w, cd_w, {**cfg, "max_depth_list": [3], "outdir": tmp}) == (None, None)
+        assert os.path.getmtime(os.path.join(tmp, "Info_sv_DTree_v2.json")) == mtime
 
     # カテゴリの対応表に無い値・欠損は推論しない
     with tempfile.TemporaryDirectory() as tmp:

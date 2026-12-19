@@ -4,6 +4,8 @@
 """
 ########################################
 # Stored Common Utility
+# Ver: 01.l.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 出力の名前・データセットの情報の共通部品 read_dataset_info / check_no_old_title / out_name / skip_if_exists / save_col_def を追加
 # Ver: 01.k.20261212    By: IWATA,Y.'s Agent AI
 # Mod: JSON の誤りの場所が分かるように read_json_safely / load_setting / require_keys を追加
 ########################################
@@ -20,6 +22,11 @@ log                                     # ログを出力する。
 read_json_safely                        # JSON を、文字コードを順に試して読む。書式の誤りは行・列・その行の中身を付けて報告する。
 load_setting                            # 設定ファイル（tri_s20_setting.json など）を読む（read_json_safely ＋ ファイルの有無・utf-8 以外の警告）。
 require_keys                            # 必須のキーがあるかを確かめ、無ければどこに何が無いかを報告する。
+read_dataset_info                       # 設定の dataset_title / dataset_module / dataset_comment を確かめて取り出す。
+check_no_old_title                      # 学習ごとの title（使わなくなったキー）が残っていないかを確かめる。
+out_name                                # 出力の名前 [dataset_title]_[モジュール]_[種別](_[詳細]).[拡張子] を作る。
+skip_if_exists                          # 出力のファイルが既にあれば、ログを出して True を返す（作らずに飛ばすため）。
+save_col_def                            # 列定義を、dataset_info を付けて [dataset_title]_data_ColDef.json に保存する（あれば飛ばす）。
 
 位置づけ: Stream 本体のモジュール（supervise_base・tri_s19_util 等）には依存しない、Stored 用の共通部品。
 設計意図: Stream が保存したセグメントの CSV（5行のヘッダー）をそのまま学習・分析のデータにできるようにする。ファイル数の多い読込みはキャッシュし、分析を繰り返すときの待ち時間を減らす。
@@ -485,6 +492,89 @@ def load_or_create_cache(path_stem: str, loader: Callable[[], pd.DataFrame]) -> 
         save_pickle(df, pickle_path)
 
     return df
+
+
+########################################
+# Dataset info / Output name（出力の名前は [dataset_title]_[モジュール]_[種別](_[詳細]).[拡張子] にそろえる）
+# Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+########################################
+_LOAD_PP_DIR      = os.path.join(os.path.dirname(os.path.abspath(__file__)), "load_pp")
+_BAD_NAME_CHARS   = '/\\:*?"<>|'   # ファイル名に使えない文字
+OUT_MODULES       = ("data", "eda", "us", "sv", "model")  # 名前のモジュールの位置に書く語
+
+
+def read_dataset_info(setting: Dict[str, Any], label: str, need_module: bool = True) -> Dict[str, str]:
+    """
+    設定の dataset_title / dataset_module / dataset_comment を確かめて、dataset_info（dict）にして返す
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+      dataset_title  : 出力の名前の先頭（自由に付けられる。ファイル名に使えない文字は不可）
+      dataset_module : load_pp のモジュールのファイル名（.py まで書く。例: sin_wave.py）。need_module=False なら確かめない
+      dataset_comment: データセットのコメント（省略時は空）
+    Raises: ValueError（古いキー TITLE が残っている・値がおかしい・モジュールが無い）
+    """
+    if "TITLE" in setting:
+        raise ValueError(f"{label} の TITLE は使わなくなりました。dataset_title（出力の名前の先頭）と "
+                         f"dataset_module（load_pp のモジュール。例: sin_wave.py）に書き換えてください")
+    require_keys(setting, ["dataset_title"] + (["dataset_module"] if need_module else []), label)
+    title = setting["dataset_title"]
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError(f"{label} の dataset_title を文字列で書いてください（今の値: {title!r}）")
+    bad = sorted({c for c in title if c in _BAD_NAME_CHARS})
+    if bad:
+        raise ValueError(f"{label} の dataset_title に、ファイル名に使えない文字 {' '.join(bad)} があります（今の値: {title!r}）")
+    comment = setting.get("dataset_comment", "")
+    if not isinstance(comment, str):
+        raise ValueError(f"{label} の dataset_comment を文字列で書いてください（今の値: {comment!r}）")
+    module = setting.get("dataset_module", "")
+    if need_module:
+        if not (isinstance(module, str) and module.endswith(".py") and os.path.isfile(os.path.join(_LOAD_PP_DIR, module))):
+            raise ValueError(f"{label} の dataset_module のモジュールがありません: load_pp/{module}"
+                             f"（load_pp のファイル名を .py まで書いてください。例: sin_wave.py）")
+    return {"dataset_title": title, "dataset_module": module, "dataset_comment": comment}
+
+
+def check_no_old_title(config: Dict[str, Any], where: str) -> None:
+    """
+    学習ごとの title（使わなくなったキー）が残っていれば止める
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+    """
+    if isinstance(config, dict) and "title" in config:
+        raise ValueError(f"{where} の title は使わなくなりました（出力の名前は dataset_title で決まります）。title を消してください")
+    return None
+
+
+def out_name(title: str, module: str, kind: str, detail: Optional[str] = None, ext: str = "") -> str:
+    """
+    出力のファイル名 [title]_[module]_[kind](_[detail])[ext] を返す（ext は ".json" のように「.」から書く。フォルダ名なら空）
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+    """
+    if module not in OUT_MODULES:
+        raise ValueError(f"out_name の module は {list(OUT_MODULES)} のどれかにしてください（今の値: {module!r}）")
+    return f"{title}_{module}_{kind}" + (f"_{detail}" if detail else "") + ext
+
+
+def skip_if_exists(path: str, src: str = "UTIL") -> bool:
+    """
+    出力のファイル（またはフォルダ）が既にあれば、ログを出して True を返す（古くても作り直さない）
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+    """
+    if os.path.exists(path):
+        log(f"SKIP  あるので作らずに飛ばします: {path}（作り直すときは、ファイルを消すか dataset_title を変えてください）", src)
+        return True
+    return False
+
+
+def save_col_def(col_def: Dict[str, Any], dataset_info: Dict[str, str], outdir: str, src: str = "UTIL", detail: Optional[str] = None) -> str:
+    """
+    列定義を {"dataset_info": {...}, "col_def": {...}} の形で [dataset_title]_data_ColDef(_[detail]).json に保存する（あれば飛ばす）
+    detail: 波形のデータ（load_wave_data*）の列定義は "wave" にし、表のデータ（load_data*）の列定義と別のファイルにする
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規。各 runner の load から呼ぶ）
+    Returns: 保存先のパス
+    """
+    path = os.path.join(outdir, out_name(dataset_info["dataset_title"], "data", "ColDef", detail, ".json"))
+    if not skip_if_exists(path, src):
+        save_json({"dataset_info": dataset_info, "col_def": col_def}, path)
+    return path
 
 
 ########################################

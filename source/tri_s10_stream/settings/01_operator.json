@@ -1,3 +1,58 @@
 {"##": "公開用サンプル"
 
+    , "##notifiers": "通知の送り先。\"name\" がある件だけを使う（\"##name\" にすると使わない）。設定が足りない送り先は止める"
+    , "##": "periodic を書けば起動時・interval_sec ごと・停止時に、ondemand を書けばトリガーからの要求ごとに送る。それぞれ別のスレッド"
+    , "##": "共通の項目は periodic / ondemand のブロックに書くと、そちらが優先される。ondemand.modules で受けるモジュールを絞れる（省略時はすべて）"
+    , "notifiers": [
+          {
+              "##": "Teams（Webhook）。URL・認証情報は環境変数 WEBHOOK_URL / WEBHOOK_URL_ONDEMAND / WEBHOOK_*_TENANT_ID 等"
+            , "##name"          : "teams"
+            , "module"          : "src.tri_s09_notify_teams"
+            , "title_pfx"       : "[Trial on Edge]"
+            , "skip_ssl_verify" : true
+            , "device_info_keys": ["dev_id", "dev_name", "dev_ip", "hashira_name"]
+
+            , "periodic": {
+                  "interval_sec": 3600
+                , "##diff_keys" : "前回送ったときからの差を出すキー（{モジュール名: [パターン]}。* が使える）"
+                , "diff_keys"   : {"STREAM": ["total_segments", "total_dropped_segments"]}
+            }
+            , "ondemand": {
+                  "min_interval_sec": 5
+                , "##notify_keys"   : "送るキーを絞る（{モジュール名: [パターン]}。書いていないモジュールは全キー）"
+                , "notify_keys"     : {"STREAM": ["last_summary_time", "last_period_*"]}
+            }
+        }
+        , {
+              "##": "SQLite。periodic は端末ごとの1行を UPSERT（status は Started / Running / Stopped）、ondemand は通知の履歴の表に1行ずつ足す"
+            , "##name"      : "sqlite"
+            , "module"      : "src.tri_s09_notify_sqlite"
+            , "##db_path"   : "相対パスは system_root から。省略時は output/triedge_status.db。timeout_sec（省略時 10）/ journal_mode（省略時は変えない）"
+            , "db_path"     : "output/triedge_status.db"
+            , "##key_field" : "端末を見分けるキーの列と、その値の出どころ。省略時は device_key / device.dev_id"
+            , "key_field"   : "device_key"
+            , "key_value"   : "device.dev_id"
+
+            , "periodic": {
+                  "interval_sec": 600
+                , "table_name"  : "triedge_device_status"
+                , "##fields"    : "列名 → 値の出どころ（status / updated_at / uptime_hour / uptime_sec / pid / metrics_text / device.<key> / system.<key> / metrics.<モジュール>.<キー>）"
+                , "fields": {
+                      "device_name": "device.dev_name"
+                    , "status"     : "status"
+                    , "updated_at" : "updated_at"
+                    , "uptime_hour": "uptime_hour"
+                    , "cpu"        : "system.cpu"
+                    , "mem"        : "system.mem"
+                    , "disk"       : "system.disk"
+                    , "detail"     : "metrics_text"
+                }
+            }
+            , "ondemand": {
+                  "##table_name": "列は id / time / <key_field> / module / message / metrics（JSON）"
+                , "table_name"  : "triedge_notice_log"
+            }
+        }
+    ]
+
 }

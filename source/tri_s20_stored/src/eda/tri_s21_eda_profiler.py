@@ -4,6 +4,10 @@
 """
 ########################################
 # Stats Calculation & Excel Export
+# Ver: 01.g.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 出力の名前を [dataset_title]_eda_Stats.xlsx にした（同名のファイルがあれば、計算もせずに飛ばす）
+# Ver: 01.f.20261214    By: IWATA,Y.'s Agent AI
+# Mod: docstring の対話的なグラフのモジュール名を tri_s21_eda_viz_ui_report に変更
 # Ver: 01.e.20261130    By: IWATA,Y.'s Agent AI
 # Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）。role が key / numeric / categorical 以外の列があれば止める
 ########################################
@@ -14,7 +18,7 @@ main              # 統計量を求め、Excel に保存する（tri_s20_eda_run
 calc_stats        # 質的変数・量的変数の統計量と相関を求める。
 save_stats_excel  # 統計量をシートに分けて Excel に保存する（相関は色分けする）。
 
-位置づけ: EDA のうち、数値の表で全体像をつかむ部分を受け持つ。グラフは tri_s21_eda_viz_interact / tri_s21_eda_viz_static が受け持つ。
+位置づけ: EDA のうち、数値の表で全体像をつかむ部分を受け持つ。グラフは tri_s21_eda_viz_ui_report / tri_s21_eda_viz_static が受け持つ。
 設計意図: 質的変数・量的変数の区別を col_def の role（categorical / numeric）から決め、データセットごとに対象の列を指定しなくて済むようにする（key の列は対象外）。
 """
 MODULE_NAME = "Profiler"
@@ -341,7 +345,7 @@ def save_stats_excel(stats: Dict[str, pd.DataFrame], outdir: str, title: str) ->
     from openpyxl.utils import get_column_letter
 
     os.makedirs(outdir, exist_ok=True)
-    save_path = os.path.join(outdir, f"{title}_Stats.xlsx")
+    save_path = os.path.join(outdir, utl.out_name(title, "eda", "Stats", ext=".xlsx"))
 
     sheet_map = [
         ("col_def", "ColumnDef"),
@@ -417,5 +421,9 @@ def save_stats_excel(stats: Dict[str, pd.DataFrame], outdir: str, title: str) ->
 
 
 def main(OUTDIR, TITLE, df, col_def):
+    # 同名のファイルがあれば、計算もせずに飛ばす（作り直すときは、ファイルを消すか dataset_title を変える）
+    if utl.skip_if_exists(os.path.join(OUTDIR, utl.out_name(TITLE, "eda", "Stats", ext=".xlsx")), MODULE_NAME):
+        return None
     stats = calc_stats(df, col_def)
     save_stats_excel(stats, OUTDIR, TITLE)
+    return None

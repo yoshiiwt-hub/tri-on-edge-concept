@@ -4,6 +4,10 @@
 """
 ########################################
 # Data Load Module [Diamonds]
+# Ver: 01.f.20261215    By: IWATA,Y.'s Agent AI
+# Mod: キャッシュの名前を cache/[cache_title]_data_raw.*（cache_title は runner が dataset_title を渡す。省略時は diamonds）にした
+# Ver: 01.e.20261214    By: IWATA,Y.'s Agent AI
+# Mod: docstring に、インデックス（行の番号）を明記
 # Ver: 01.d.20261130    By: IWATA,Y.'s Agent AI
 # Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）
 ########################################
@@ -12,9 +16,10 @@ seaborn の diamonds（ダイヤの価格と属性）を読み、分析に使え
 主要関数:
 load_data  # データと列定義を返す。
 
-位置づけ: データロードモジュールの1つ。設定の TITLE（Diamonds）から選ばれ、tri_s20_eda_runner / tri_s20_learn_us_runner に呼ばれる。
-設計意図: 読込みは seaborn から行い、結果を cache/diamonds_raw.parquet（pyarrow が無いときは .pickle）にキャッシュする（seaborn のデータは予告なく変わることがあるため、初回の内容を固定する）。前処理は毎回実行する。
-前提・制約: 初回だけネット接続が必要（seaborn-data の GitHub から取得）。読み直す場合は cache/diamonds_raw.parquet / .pickle を削除・退避する。
+位置づけ: データロードモジュールの1つ。設定の dataset_module（diamonds.py）で選ばれ、tri_s20_eda_runner / tri_s20_learn_us_runner に呼ばれる。
+設計意図: 読込みは seaborn から行い、結果を cache/[cache_title]_data_raw.parquet（pyarrow が無いときは .pickle）にキャッシュする（seaborn のデータは予告なく変わることがあるため、初回の内容を固定する）。前処理は毎回実行する。
+インデックス: 行の番号（対話的なグラフで hover=simple のとき、ホバーに出す値。名前は付けない）。
+前提・制約: 初回だけネット接続が必要（seaborn-data の GitHub から取得）。読み直す場合は cache/[cache_title]_data_raw.parquet / .pickle を削除・退避する。
             x / y / z が 0 の行（測定値の異常）は、EDA で見えるようにあえて残す。
             戻り値の col_def は {"0": [name, dtype, num/cat, exp/obj, comment], ...}。
 出典・ライセンス: ggplot2 に同梱のデータ（https://ggplot2.tidyverse.org/reference/diamonds.html）を seaborn-data が再配布したもの。
@@ -47,13 +52,13 @@ import tri_s29_util as utl
 ########################################
 # キャッシュ先パス
 ########################################
-_CACHE_RAW = Path(__file__).resolve().parent / "cache" / "diamonds_raw"  # 拡張子（.parquet / .pickle）は utl.load_or_create_cache が決める
+_CACHE_DIR = Path(__file__).resolve().parent / "cache"  # キャッシュは [cache_title]_data_raw（拡張子 .parquet / .pickle は utl.load_or_create_cache が決める）
 
 
 ########################################
 # 1. Load Raw Data
 ########################################
-def _00_load_raw() -> pd.DataFrame:
+def _00_load_raw(cache_title: str = "diamonds") -> pd.DataFrame:
     """Load Raw Data（初回は seaborn から取得し、キャッシュする）"""
     utl.log("Load Raw Data Start.", MODULE_NAME)
 
@@ -61,7 +66,7 @@ def _00_load_raw() -> pd.DataFrame:
         import seaborn as sns
         return sns.load_dataset("diamonds")
 
-    df_raw = utl.load_or_create_cache(str(_CACHE_RAW), _read_raw)
+    df_raw = utl.load_or_create_cache(str(_CACHE_DIR / utl.out_name(cache_title, "data", "raw")), _read_raw)
     print(f"df_raw.shape={df_raw.shape}", flush=True)##
 
     utl.log("Load Raw Data End.\n", MODULE_NAME)
@@ -105,10 +110,10 @@ def _10_preprocess(df_raw: pd.DataFrame) -> "tuple[pd.DataFrame, dict]":
 ########################################
 # 3. Data Accessor
 ########################################
-def load_data() -> "tuple[pd.DataFrame, dict]":
-    """Data Accessor for External Module"""
+def load_data(cache_title: str = "diamonds") -> "tuple[pd.DataFrame, dict]":
+    """Data Accessor for External Module（cache_title: キャッシュの名前の先頭。runner は dataset_title を渡す）"""
 
-    df_raw      = _00_load_raw()
+    df_raw      = _00_load_raw(cache_title)
     df, col_def = _10_preprocess(df_raw)
     print(utl.check_df(df, col_def), flush=True)##
 

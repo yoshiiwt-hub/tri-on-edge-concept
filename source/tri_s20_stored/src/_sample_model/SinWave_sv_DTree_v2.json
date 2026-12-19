@@ -4,7 +4,12 @@
     "format_version":2,
     "generator":{
       "module":"tri_s21_learn_sv_dtree",
-      "version":"01.b.20261210"
+      "version":"01.c.20261215"
+    },
+    "dataset_info":{
+      "dataset_title":"SinWave",
+      "dataset_module":"sin_wave.py",
+      "dataset_comment":""
     },
     "problem_type":"clf",
     "target":"CL",
@@ -68,7 +73,7 @@
       "prediction_round":3
     },
     "n_data":30,
-    "created_at":"20261212202514"
+    "created_at":"20261215210621"
   },
   "model_detail":{
     "n_nodes":5,

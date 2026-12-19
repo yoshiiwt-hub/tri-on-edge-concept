@@ -4,6 +4,9 @@
 """
 ########################################
 # Learn Runner
+# Ver: 02.g.20261215    By: IWATA,Y.'s Agent AI
+# Mod: TITLE をやめ、dataset_title / dataset_module（.py まで）/ dataset_comment を読むようにした。学習ごとの title は使わない（残っていれば止める）。
+#      列定義は [dataset_title]_data_ColDef.json に dataset_info を付けて保存し、キャッシュの名前にも dataset_title を使う。学習の設定に dataset_info を渡す
 # Ver: 02.f.20261212    By: IWATA,Y.'s Agent AI
 # Mod: 設定ファイルの読み込みを utl.load_setting にし、書式の誤り（行・列）・足りないキーが分かるメッセージで止めるようにした
 ########################################
@@ -47,13 +50,16 @@ def _load_setting(json_path: str) -> dict:
     label = os.path.basename(json_path)
     try:
         setting = utl.load_setting(json_path, label)
-        utl.require_keys(setting, ["TITLE", "OUTDIR", "learn"], label)
+        dataset_info = utl.read_dataset_info(setting, label)
+        utl.require_keys(setting, ["OUTDIR", "learn"], label)
         utl.require_keys(setting["learn"], ["LEARN_MODULE", "LOAD_FUNC", "LEARN_CONFIG_KEY"], f"{label} の learn")
-        utl.require_keys(setting["learn"], [setting["learn"]["LEARN_CONFIG_KEY"]], f"{label} の learn（LEARN_CONFIG_KEY が指す設定）")
+        config_key = setting["learn"]["LEARN_CONFIG_KEY"]
+        utl.require_keys(setting["learn"], [config_key], f"{label} の learn（LEARN_CONFIG_KEY が指す設定）")
+        utl.check_no_old_title(setting["learn"][config_key], f"{label} の learn.{config_key}")
     except (FileNotFoundError, ValueError) as e:
         print(f"[ERROR] {e}", flush=True)
         sys.exit(1)
-    return setting
+    return setting, dataset_info
 
 def _resolve_outdir(outdir_val: str, json_path: str) -> str:
     if os.path.isabs(outdir_val):
@@ -64,7 +70,7 @@ def _resolve_outdir(outdir_val: str, json_path: str) -> str:
 ########################################
 # 1. Load Data
 ########################################
-def load(TITLE, MODULE, OUTPUT) -> Tuple:
+def load(DATASET_INFO, MODULE, OUTPUT) -> Tuple:
     """
     MODULE = [package, module_name, func_name]。load_pp配下のデータロードモジュールを
     動的importして呼び出す（tri_s20_eda_runner.py の load() と同じ構成）。
@@ -79,10 +85,11 @@ def load(TITLE, MODULE, OUTPUT) -> Tuple:
             raise AttributeError(f"{MODULE[0]}.{MODULE[1]} に {MODULE[2]} がありません")
         _func = getattr(_module, MODULE[2])
 
-        df, col_def = _func()
+        # キャッシュの名前にも dataset_title を使う（dataset_title を変えれば、前のキャッシュを残したまま読み直せる）
+        df, col_def = _func(cache_title=DATASET_INFO["dataset_title"])
 
-        save_col_path = f"{OUTPUT}/{TITLE}_ColDef.json"
-        utl.save_json(col_def, save_col_path)
+        # 列定義を、dataset_info を付けて [dataset_title]_data_ColDef.json（波形のデータは _data_ColDef_wave.json）に保存する（あれば飛ばす）
+        utl.save_col_def(col_def, DATASET_INFO, OUTPUT, MODULE_NAME, "wave" if "wave" in MODULE[2] else None)
 
     except Exception as e:
         utl.log(f"ERROR  {e}", MODULE_NAME)
@@ -129,18 +136,18 @@ if __name__ == "__main__":
     # Load Config                  #
     ################################
     JSON_PATH    = os.path.join(os.path.dirname(__file__), "tri_s20_setting.json")
-    setting      = _load_setting(JSON_PATH)
-    TITLE        = setting["TITLE"]
+    setting, DATASET_INFO = _load_setting(JSON_PATH)
+    TITLE        = DATASET_INFO["dataset_title"]                 # 出力の名前の先頭
     OUTDIR       = _resolve_outdir(setting["OUTDIR"], JSON_PATH)
-    LOAD_MODULE  = TITLE.lower()
+    LOAD_MODULE  = DATASET_INFO["dataset_module"][:-len(".py")]  # load_pp のモジュール（.py を除いた名前）
     LEARN_MODULE = setting["learn"]["LEARN_MODULE"]
     LOAD_FUNC    = setting["learn"]["LOAD_FUNC"]
     config_key   = setting["learn"]["LEARN_CONFIG_KEY"]
-    LEARN_CONFIG = {**setting["learn"][config_key], "outdir": OUTDIR}
+    LEARN_CONFIG = {**setting["learn"][config_key], "outdir": OUTDIR, "dataset_info": DATASET_INFO}
     os.makedirs(OUTDIR, exist_ok=True)
     
     # Load Data
-    df, col_def = load(TITLE, ["load_pp", LOAD_MODULE, LOAD_FUNC], OUTDIR)
+    df, col_def = load(DATASET_INFO, ["load_pp", LOAD_MODULE, LOAD_FUNC], OUTDIR)
 
     # Learn
     learn(TITLE, ["learn", LEARN_MODULE, "main"], df, col_def, LEARN_CONFIG)

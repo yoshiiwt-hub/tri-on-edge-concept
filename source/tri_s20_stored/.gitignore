@@ -19,12 +19,12 @@
 
 !/src/_sample_model/
 /src/_sample_model/*
-!/src/_sample_model/Sin_wave_ColDef.json
-!/src/_sample_model/Sin_Wave_DecisionTree_2.json
-!/src/_sample_model/Sin_Wave_DecisionTree_2.html
-!/src/_sample_model/Sin_Wave_MT_unit_space.json
-!/src/_sample_model/Sin_Wave_GB_Def.csv
-!/src/_sample_model/Sin_Wave_GB_Plot.png
+!/src/_sample_model/SinWave_data_ColDef.json
+!/src/_sample_model/SinWave_sv_DTree_v2.json
+!/src/_sample_model/SinWave_model_DTree_v2.html
+!/src/_sample_model/SinWave_us_MT.json
+!/src/_sample_model/SinWave_us_GB.csv
+!/src/_sample_model/SinWave_us_GB_plot.png
 !/src/_sample_viz/
 /src/_sample_viz/*
 !/src/_sample_viz/Sin_wave_ColDef.json
@@ -93,10 +93,10 @@
 !/src/eda/
 /src/eda/*
 !/src/eda/tri_s21_eda_profiler.py
-!/src/eda/tri_s21_eda_viz_interact.py
+!/src/eda/tri_s21_eda_viz_ui_report.py
 !/src/eda/tri_s21_eda_viz_static.py
 !/src/eda/tri_s29_eda_vz_dt.py
-!/src/eda/tri_s29_eda_vz_ui.py
+!/src/eda/tri_s29_eda_vz_ui_chart.py
 
 !/src/learn/
 /src/learn/*

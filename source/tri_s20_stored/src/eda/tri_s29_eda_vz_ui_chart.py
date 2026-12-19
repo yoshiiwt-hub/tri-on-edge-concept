@@ -19,6 +19,17 @@
 """
 ########################################
 # EDA Visualization Library [Interactive]（旧 AnalyzeFunctionsVZ_UI）
+# Ver: 01.k.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 簡易ホバー（hover: simple）を、1行目にインデックス、2行目に値（x・y など）の2行にした（4つのグラフでそろえる）
+# Ver: 01.j.20261214    By: IWATA,Y.'s Agent AI
+# Mod: ファイル名を tri_s29_eda_vz_ui から tri_s29_eda_vz_ui_chart に変更。データが多いときの高速化:
+#      d_cfg_ の hover（full / simple。simple はインデックスと x・y の値だけをホバー表示）・
+#      dist_points（all / outliers / none）・slider_transition_ms を追加。開いた直後は最初のボタンのトレースだけを表示。
+#      散布図の点の色をカテゴリの番号とカラースケールで渡す。波形は WVID ごとに1回だけ切り出し、
+#      同じ変数・カテゴリの値の波形を1つのトレースにまとめる。ホバー用の文字列をまとめて作る
+# Ver: 01.i.20261214    By: IWATA,Y.'s Agent AI
+# Mod: gen_interact_layered_wave：ql_to_v_cl から None・空文字・カテゴリに無い列を除いて使う。カテゴリが0列なら理由付きで止める
+#      gen_interact_linechart / gen_interact_layered_wave：線の描き方を markers+lines から lines（点なし）に変更
 # Ver: 01.h.20261130    By: IWATA,Y.'s Agent AI
 # Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）（単体テストとコメントのみ。動作は変えない）
 ########################################
@@ -30,8 +41,11 @@ gen_interact_dist          # 箱ひげ図・分布を作る。
 gen_interact_linechart     # 折れ線（時系列・値の順の傾向）を作る。
 gen_interact_layered_wave  # 波形の重ね描きを作る（列 WVID / WVPT を使う）。
 
-位置づけ: tri_s21_eda_viz_interact から呼ばれる。既存の可視化ライブラリ（AnalyzeFunctionsVZ_UI）を Stored 領域に取り込んだもの。
+位置づけ: tri_s21_eda_viz_ui_report から呼ばれる。既存の可視化ライブラリ（AnalyzeFunctionsVZ_UI）を Stored 領域に取り込んだもの。
 設計意図: グラフ（Figure）を返すだけにし、保存するか・その場で表示するかは呼び出し側が決められるようにする。
+d_cfg_ のキー: title（必須）/ hover（full=今までの詳しいホバー、simple=インデックスと x・y の値だけ。省略時 full）/
+  dist_points（箱ひげ・分布の点: all / outliers / none。省略時 all）/ slider_transition_ms（スライダー切替のアニメーション。省略時 350）/
+  ql_to_v_cl（波形の重ね描きで使うカテゴリの列）
 前提・制約: 波形の重ね描きは列名 WVID（波形 ID）/ WVPT（波形内の位置）を前提とする（呼び出し側で seg_id / seg_ind から変換する）。取り込み時に見つけた不具合の修正内容は、冒頭の FIX NOTE を参照。
 """
 #################### IMPORT LIBRARY ##########
@@ -54,9 +68,34 @@ import plotly.graph_objects as go
 from   sklearn import preprocessing as pp
 ########################################
 
+############### 共通の設定・部品 ###############
+DIST_POINTS = {'all': 'all', 'outliers': 'outliers', 'none': False}
+
+def _get_opts(d_cfg_):
+    """d_cfg_ から hover / dist_points / slider_transition_ms を読む（検証は呼び出し側 tri_s21_eda_viz_ui_report で行う）"""
+    hover_    = d_cfg_.get('hover', 'full')
+    points_   = DIST_POINTS[d_cfg_.get('dist_points', 'all')]
+    trans_ms_ = int(d_cfg_.get('slider_transition_ms', 350))
+    return hover_, points_, trans_ms_
+##:def
+
+def _discrete_colorscale(colors_):
+    """カテゴリの番号 0..n-1 が、colors_[0..n-1] の色にそのままなるカラースケール（cmin=0, cmax=n-1 で使う）"""
+    n_ = len(colors_)
+    if (n_ <= 1): return [[0.0, colors_[0]], [1.0, colors_[0]]]
+    return [[i / (n_ - 1), c] for i, c in enumerate(colors_)]
+##:def
+
+def _set_visible(l_traces_, l_vis_):
+    """開いた直後に描くトレースを、最初のボタンの状態に合わせる（全トレースを一度に描かない）"""
+    for t_, v_ in zip(l_traces_, l_vis_): t_.visible = bool(v_)
+    return None
+##:def
+########################################
+
 ############### プロットの構成を定義 ############
 ## v01c.20230613
-def def_plot_const(df, l_ql_, l_qn_, tar_):
+def def_plot_const(df, l_ql_, l_qn_, tar_, hover_='full'):
     print("_____ def_plot_const _____")
     print(dt.datetime.now(),'\n')
     
@@ -80,7 +119,7 @@ def def_plot_const(df, l_ql_, l_qn_, tar_):
     ##:if
     
     ## Index
-    idx_is_date = (df.index.dtype=='datetime64[ns]')
+    idx_is_date = pd.api.types.is_datetime64_any_dtype(df.index)
     if (idx_is_date): df['IDX_'] = df.index.strftime('%Y/%m/%d %H:%M:%S.%f').str[:-3]
     else:             df['IDX_'] = df.index.values.astype('str')
     
@@ -94,9 +133,12 @@ def def_plot_const(df, l_ql_, l_qn_, tar_):
     
     ## QL (refference column)
     df[l_col_ql] = df[l_col_ql].astype('str')
-    df['QL_'] = ''
-    for ql in l_col_ql[:5]: df['QL_'] = df['QL_'].str.cat('"'+df[ql].str[:16]+'", ', sep='')
-    df['QL_'] = [s[:-2] for s in df['QL_']]
+    ## ホバー用の文字列はまとめて作る。hover=simple のときは使わないので作らない
+    if (hover_ == 'full') and (0 < len(l_col_ql)):
+        l_ql_txt_ = ['"'+df[ql].str[:16]+'"' for ql in l_col_ql[:5]]
+        df['QL_'] = l_ql_txt_[0].str.cat(l_ql_txt_[1:], sep=', ')
+    else:
+        df['QL_'] = ''
     
     ## QL (label encode)
     l_col_ql_lb = []
@@ -114,9 +156,11 @@ def def_plot_const(df, l_ql_, l_qn_, tar_):
     ##:for
     
     ## QN (refference column)
-    df['QN_'] = ''
-    for qn in l_col_qn[:5]: df['QN_'] = df['QN_'].str.cat(df[qn].apply(lambda v: '{:.2f}'.format(v))+', ', sep='')
-    df['QN_'] = [s[:-2] for s in df['QN_']]
+    if (hover_ == 'full') and (0 < len(l_col_qn)):
+        l_qn_txt_ = [pd.Series(np.char.mod('%.2f', df[qn].to_numpy(dtype=float, na_value=np.nan)), index=df.index) for qn in l_col_qn[:5]]
+        df['QN_'] = l_qn_txt_[0].str.cat(l_qn_txt_[1:], sep=', ')
+    else:
+        df['QN_'] = ''
     
     ## Scaling
     l_col_num = l_col_ql_lb + l_col_qn
@@ -129,12 +173,14 @@ def def_plot_const(df, l_ql_, l_qn_, tar_):
     ## WaveID, WaveDF per Ql*Cl
     d_ql_cl_wvid, d_ql_cl_wvdf = {}, {}
     if (is_wave_):
+        ## 波形は WVID ごとに1回だけ切り出し、reset_index もセグメントごとに1回にする
+        d_wvdf_ = {k: g.reset_index(drop=True) for k, g in df.groupby('WVID', sort=True)}
         for ql_ in l_col_ql:
             for cl_ in d_ql_cl[ql_]:
                 ql_cl_ = ql_+'_'+cl_
                 msk_ = (df[ql_] == cl_) & (df['WVID'] != -1)
                 d_ql_cl_wvid[ql_cl_] = list(np.sort(df.loc[msk_, 'WVID'].unique()))
-                d_ql_cl_wvdf[ql_cl_] = [df[df['WVID'] == s] for s in d_ql_cl_wvid[ql_cl_]]
+                d_ql_cl_wvdf[ql_cl_] = [d_wvdf_[s] for s in d_ql_cl_wvid[ql_cl_]]
             ##:for
         ##:for
     ##:if
@@ -146,8 +192,8 @@ def def_plot_const(df, l_ql_, l_qn_, tar_):
             ql_cl_ = ql_+'_'+cl_
             
             if (is_wave_):
-                for i_ in range(len(d_ql_cl_wvdf[ql_cl_])): l_qn_ql_cl_.append((qn_, ql_, cl_, i_))
-                ##:for
+                ## 同じ変数・カテゴリの値の波形は1つのトレースにまとめるので、波形があれば1つ
+                if (0 < len(d_ql_cl_wvdf[ql_cl_])): l_qn_ql_cl_.append((qn_, ql_, cl_))
             else:
                 l_qn_ql_cl_.append((qn_, ql_, cl_))
             ##:if
@@ -192,8 +238,10 @@ def gen_interact_linechart(df, l_ql_, l_qn_, tar_, d_cfg_):
     title     = d_cfg_["title"]
     is_mobile = (__file__[:9] in ["/storage/"])
     
+    hover_, _, trans_ms_ = _get_opts(d_cfg_)
+    
     ## Define Plot Construction
-    df, l_col_ql, l_col_qn, _,_,_ = def_plot_const(df, l_ql_, l_qn_, tar_)
+    df, l_col_ql, l_col_qn, _,_,_ = def_plot_const(df, l_ql_, l_qn_, tar_, hover_)
     df = df.sort_index()
     
     n_rec      = len(df.index)
@@ -239,21 +287,28 @@ def gen_interact_linechart(df, l_ql_, l_qn_, tar_, d_cfg_):
         
         ####ind_is_time_ = (str(df_.index.dtype)[:8]=='datetime')
         
+        if (hover_ == 'full'):
+            hovertemplate_ = ' Var: '+y_[:-3]+' ,  '+'%{hovertext}'
+            hovertext_ = 'Val: '  +df_[y_[:-3]].astype('str')+' <br> '\
+                + 'Index: '+df_['IDX_'] +' <br> '\
+                + 'QL: '   +df_['QL_']  +' <br> '\
+                + 'QN: '   +df_['QN_']  +' '
+        else:
+            ## simple: インデックスと x・y の値だけ
+            hovertemplate_ = ' Index: %{hovertext} <br> Var: '+y_[:-3]+' ,  x: %{x},  y: %{y:.3f}'
+            hovertext_ = df_['IDX_']
+        ##:if
+        
         trace_ = go.Scattergl(
             name='{}'.format(y_[:-3])+str(psfx_)
-          , x=list(range(len(df_)))####df.index.strftime('%m.%d<br>%H:%M<br>%S.%f').str[:-5]####
+          , x=np.arange(len(df_))####df.index.strftime('%m.%d<br>%H:%M<br>%S.%f').str[:-5]####
           , y=df_[y_]
-          , mode='markers+lines'
+          , mode='lines' #### markers+lines
           , line={"width": width_}
           , marker={"size": msize_, "symbol": "circle-open-dot"}
           , opacity=0.8
-          , hovertemplate=' '\
-          + 'Var: '+y_[:-3]+' ,  '+'%{hovertext}'
-          , hovertext=\
-              'Val: '  +df_[y_[:-3]].astype('str')+' <br> '\
-            + 'Index: '+df_['IDX_'] +' <br> '\
-            + 'QL: '   +df_['QL_']  +' <br> '\
-            + 'QN: '   +df_['QN_']  +' '
+          , hovertemplate=hovertemplate_
+          , hovertext=hovertext_
           , hoverlabel={"font": {"size": fontsize_base}, "namelength":0}
         )
         
@@ -394,7 +449,7 @@ def gen_interact_linechart(df, l_ql_, l_qn_, tar_, d_cfg_):
         , 'bgcolor': "blue"
         , 'activebgcolor': "snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         },
         { 'steps': sl2_step_
         , 'x': l_loc_[1][0], 'xanchor': 'left'
@@ -406,7 +461,7 @@ def gen_interact_linechart(df, l_ql_, l_qn_, tar_, d_cfg_):
         , 'bgcolor':"blue"
         , 'activebgcolor':"snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         }
         ]
         return slider_
@@ -529,7 +584,8 @@ def gen_interact_linechart(df, l_ql_, l_qn_, tar_, d_cfg_):
     )
     # print(layout,'\n')##
     
-    ## プロットを作成
+    ## プロットを作成（開いた直後は最初のボタン All_MM の状態にする）
+    _set_visible(l_traces, d_l_viz['All_mm_idx'])
     fig_ = go.Figure(dict(data=l_traces, layout=layout))
     
     #print("fig.data"  , fig_.data  ,'\n')##
@@ -552,12 +608,14 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
     title     = d_cfg_["title"]
     is_mobile = (__file__[:9] in ["/storage/"])
     
+    hover_, _, trans_ms_ = _get_opts(d_cfg_)
+    
     ## Define Plot Construction
-    df, l_col_ql, l_col_qn,_, d_ql_cl,_ = def_plot_const(df, l_ql_, l_qn_, tar_)
+    df, l_col_ql, l_col_qn,_, d_ql_cl,_ = def_plot_const(df, l_ql_, l_qn_, tar_, hover_)
     df = df.sort_index()
     
     #### dev*
-    df['ind_no'] = df.reset_index().index.values.astype(int)
+    df['ind_no'] = np.arange(len(df))
     l_col_qn = ['ind_no'] + l_col_qn
     print(df['ind_no'].describe())##
     print(l_col_qn)##
@@ -589,9 +647,12 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
             #### *dev
             arr_fact_ql, l_cl_ = pd.factorize(df_[tar_+'_lb'])
             clrscale_ = px.colors.qualitative.Vivid
+            ## 点ごとの色のリストではなく、カテゴリの番号とカラースケールで渡す（plotly の検査が1点ずつにならない）
             marker_line_ = {
-                "width": [8.5 if (is_mobile) else 5.5 for s in arr_fact_ql],
-                "color": [clrscale_[s] for s in arr_fact_ql]
+                "width": 8.5 if (is_mobile) else 5.5,
+                "color": arr_fact_ql,
+                "colorscale": _discrete_colorscale([clrscale_[i] for i in range(len(l_cl_))]),
+                "cmin": 0, "cmax": max(len(l_cl_) - 1, 1),
             } if (c_ != tar_) else {"width": 1.5, "color": 'white'}
         else:
             y_ = tar_
@@ -608,9 +669,12 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
             else: clrscale_ = l_clrscale_ql[0] + l_clrscale_ql[1] + l_clrscale_ql[0]*int((n_cl_-21)/11+1)
             
             marker_color_ = {
-                  "color": [clrscale_[s] for s in arr_fact_ql]
+                  "color": arr_fact_ql
+                , "colorscale": _discrete_colorscale([clrscale_[i] for i in range(n_cl_)])
+                , "cmin": 0, "cmax": max(n_cl_ - 1, 1)
+                , "showscale": False
             }
-            hover_bg_ = marker_color_["color"]
+            hover_bg_ = None  # 省略すると、ホバーの背景は点の色になる
         ##:if (c_ in l_col_ql)
         
         if (c_ in l_col_qn):
@@ -622,10 +686,24 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
             hover_bg_ = 'royalblue'
         ##:if (c_ in l_col_qn)
         
-        c_hover_ = c_ if (c_ not in [x_, y_]) else l_col_ql[0]
-        ## 質的変数（col_def の categorical）なら文字として、それ以外は数値として表示する（データ型では判別しない）
-        if (c_hover_ in l_col_ql): df_['c_str_'] = df_[c_hover_].map('\"{}\"'.format)
-        else: df_['c_str_'] = df_[c_hover_].map('{:.2f}'.format)
+        if (hover_ == 'full'):
+            c_hover_ = c_ if (c_ not in [x_, y_]) else l_col_ql[0]
+            ## 質的変数（col_def の categorical）なら文字として、それ以外は数値として表示する（データ型では判別しない）
+            if (c_hover_ in l_col_ql): df_['c_str_'] = df_[c_hover_].map('\"{}\"'.format)
+            else: df_['c_str_'] = df_[c_hover_].map('{:.2f}'.format)
+            hovertemplate_ = ' x: %{x:.2f}, y: %{y:.2f}, c: %{hovertext}'
+            hovertext_ = df_['c_str_'] +'<br> '\
+                + 'index: ' + df_['IDX_'] +'<br> '\
+                + 'QL: '    + df_['QL_']  +'<br> '\
+                + 'QN: '    + df_['QN_']  +' '
+        else:
+            ## simple: インデックスと x・y の値だけ
+            hovertemplate_ = ' Index: %{hovertext} <br> x: %{x:.2f}, y: %{y:.2f}'
+            hovertext_ = df_['IDX_']
+        ##:if
+        
+        hoverlabel_ = {"font":{"size": fontsize_base}, "namelength": 0}
+        if (hover_bg_ is not None): hoverlabel_["bgcolor"] = hover_bg_
         
         trace_ = go.Scattergl(##go.Scatter(
             name='{}_{}'.format(x_, c_)
@@ -636,16 +714,9 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
             , "line" : marker_line_
             , "size" : fontsize_base*1.0 if (is_mobile) else fontsize_base*1.25
           }
-          , hovertemplate=' x: %{x:.2f}, y: %{y:.2f}, c: %{hovertext}'
-          , hovertext=df_['c_str_'] +'<br> '\
-            + 'index: ' + df_['IDX_'] +'<br> '\
-            + 'QL: '    + df_['QL_']  +'<br> '\
-            + 'QN: '    + df_['QN_']  +' '
-          , hoverlabel={
-              "font":{"size": fontsize_base}
-            , "namelength": 0
-            , "bgcolor": hover_bg_
-            }
+          , hovertemplate=hovertemplate_
+          , hovertext=hovertext_
+          , hoverlabel=hoverlabel_
         )
         
         return trace_
@@ -757,7 +828,7 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
         , 'bgcolor': "blue"
         , 'activebgcolor': "snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         },
         { 'steps': sl2_step_
         , 'x': l_loc_[1][0], 'xanchor': 'left'
@@ -769,7 +840,7 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
         , 'bgcolor':"blue"
         , 'activebgcolor':"snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         }
         ]
         return slider_
@@ -869,7 +940,8 @@ def gen_interact_scatter(df, l_ql_, l_qn_, tar_, d_cfg_):
     )
     # print(layout,'\n')##
     
-    ## プロットを作成
+    ## プロットを作成（開いた直後は最初のボタンの状態にする）
+    _set_visible(l_traces, d_l_viz['_'.join([l_col_qn[0], l_col_ql[0]])])
     fig_ = go.Figure(dict(data=l_traces, layout=layout))
     
     #print("fig.data"  , fig_.data  ,'\n')##
@@ -892,8 +964,10 @@ def gen_interact_dist(df, l_ql_, l_qn_, tar_, d_cfg_):
     title     = d_cfg_["title"]
     is_mobile = (__file__[:9] in ["/storage/"])
     
+    hover_, points_, trans_ms_ = _get_opts(d_cfg_)
+    
     ## Define Plot Construction
-    df, l_col_ql, l_col_qn,_, d_ql_cl,_ = def_plot_const(df, l_ql_, l_qn_, tar_)
+    df, l_col_ql, l_col_qn,_, d_ql_cl,_ = def_plot_const(df, l_ql_, l_qn_, tar_, hover_)
     
     n_rec      = len(df.index)
     n_ql, n_qn = len(l_col_ql), len(l_col_qn)
@@ -923,27 +997,36 @@ def gen_interact_dist(df, l_ql_, l_qn_, tar_, d_cfg_):
     
     #### TRACES
     print("_____ def traces _____")
+    ## 点のホバー（点を描かないときは付けない）
+    if (points_ is False):
+        vio_template_ = ' Val: %{y:.3f}    Cat: %{x} '
+        vio_text_     = None
+    elif (hover_ == 'full'):
+        vio_template_ = ' Val: %{y:.3f}    Cat: %{x} <br>%{hovertext}'
+        vio_text_     = ' index: ' + df['IDX_'] + '<br> '\
+          + 'QL: '    + df['QL_']  + '<br> '\
+          + 'QN: '    + df['QN_']  + ' '
+    else:
+        ## simple: インデックスと値（x・y）だけ
+        vio_template_ = ' Index: %{hovertext} <br> Val: %{y:.3f}    Cat: %{x}'
+        vio_text_     = df['IDX_']
+    ##:if
+    
     def def_trace_vio(df_, qn_, ql_):
         trace_ = go.Violin(##side='positive',
           y=df_[qn_]
         , x=df_[ql_] if (ql_ != '') else [qn_]*len(df_)
         , fillcolor=None
         , line_color=None
-        , points='all' ## 'outliers'
+        , points=points_ ## 'all' / 'outliers' / False
         , box={
           "visible": True,
           "fillcolor": None,
           "line":{"width": 2.5, "color": None},
           "width": 0.45
           }
-        , hovertemplate=' '\
-          + 'Val: %{y:.3f}' + '    '\
-          + 'Cat: %{x}'     + ' <br>'\
-          + '%{hovertext}'
-        , hovertext=' '\
-          + 'index: ' + df['IDX_'] + '<br> '\
-          + 'QL: '    + df['QL_']  + '<br> '\
-          + 'QN: '    + df['QN_']  + ' '
+        , hovertemplate=vio_template_
+        , hovertext=vio_text_
         , hoverlabel={"font": {"size": fontsize_base}, "namelength": 0}
         )
         return trace_
@@ -1029,7 +1112,7 @@ def gen_interact_dist(df, l_ql_, l_qn_, tar_, d_cfg_):
         , 'active': 0, 'currentvalue': {"visible": False}
         , 'bgcolor':"blue", 'activebgcolor':"snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         , 'steps': d_steps[x_]
         }]
         return slider_
@@ -1109,7 +1192,8 @@ def gen_interact_dist(df, l_ql_, l_qn_, tar_, d_cfg_):
     ,   showlegend=False
     )
     
-    ## プロットを作成
+    ## プロットを作成（開いた直後は最初のボタンの状態にする）
+    _set_visible(l_traces, [(k+'_'+j==l_col_qn[0]+'_') for k in l_col_qn for j in ['']+l_col_ql])
     fig_ = go.Figure(dict(data=l_traces, layout=layout))
     #print("fig.data"  , fig_.data  ,'\n')##
     #print("fig.layout", fig_.layout,'\n')##
@@ -1128,14 +1212,20 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
     title = d_cfg_["title"]
     is_mobile = (__file__[:9] in ["/storage/"])
     
-    ql_to_v_cl    = d_cfg_.get("ql_to_v_cl", [''])
-    ql_to_v_cl_is = (ql_to_v_cl[0] not in [None, ''])
+    # None/空文字はカテゴリ名ではない。既存の有効な列だけを選択する。
+    ql_to_v_cl = [q for q in d_cfg_.get("ql_to_v_cl", [])
+                  if q not in (None, '') and q in l_col_ql]
+    ql_to_v_cl_is = bool(ql_to_v_cl)
+    
+    hover_, _, trans_ms_ = _get_opts(d_cfg_)
     
     ## Define Plot Construction
-    df, l_col_ql, l_col_qn, l_qn_ql_cl_, d_ql_cl, d_ql_cl_wvdf = def_plot_const(df, l_col_ql, l_col_qn, tar_)
+    df, l_col_ql, l_col_qn, l_qn_ql_cl_, d_ql_cl, d_ql_cl_wvdf = def_plot_const(df, l_col_ql, l_col_qn, tar_, hover_)
     
     n_rec      = len(df.index)
     n_ql, n_qn = len(l_col_ql), len(l_col_qn)
+    if n_ql == 0:
+        raise ValueError("overlap にはカテゴリが1列以上必要です。呼び出し側で疑似カテゴリを追加してください")
     n_wave     = int( sum([len(v) for k,v in d_ql_cl_wvdf.items()]) / n_ql )
     avr_wv_len = int( sum([len(d_ql_cl_wvdf[k][0]) if (0<len(d_ql_cl_wvdf[k])) else 0 for k in list(d_ql_cl_wvdf.keys())]) )
     print(title, n_wave, avr_wv_len, n_rec, n_ql, n_qn, tar_, '\n')##
@@ -1169,25 +1259,48 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
     
     #### TRACES, Viz ####
     print("_____ def traces, visibles _____")
-    def def_trace(df_, var_, t_cl_):
-        df_ = df_.reset_index()
+    ## 同じカテゴリの値の波形の x とホバー文字列は、変数（qn）によらず同じなので1回だけ作る
+    d_xt_cache = {}
+    def _wave_x_text(ql_cl_, l_df_, ql_):
+        if (ql_cl_ not in d_xt_cache):
+            l_x_, l_t_ = [], []
+            for d_ in l_df_:
+                l_x_ += [np.arange(len(d_), dtype=np.float32), np.array([np.nan], dtype=np.float32)]  # float32: HTML を小さくする（NaN を使うため整数にできない）
+                if (hover_ == 'full'):
+                    t_ = 'c: ' + d_[ql_] + ' <br> '\
+                        + 'Index: ' + d_['IDX_'] + ' <br> '\
+                        + 'QL: '    + d_['QL_']  + ' <br> '\
+                        + 'QN: '    + d_['QN_']  + ' '
+                else:
+                    t_ = d_['IDX_']
+                l_t_ += [t_.to_numpy(dtype=object), np.array([''], dtype=object)]
+            ##:for
+            d_xt_cache[ql_cl_] = (np.concatenate(l_x_[:-1]), np.concatenate(l_t_[:-1]))
+        return d_xt_cache[ql_cl_]
+    ##:def
+    
+    def def_trace(ql_cl_, l_df_, var_, t_cl_):
+        ## 同じ変数・カテゴリの値の波形を1つのトレースにまとめる（波形の間は NaN で線を切る）
+        x_, text_ = _wave_x_text(ql_cl_, l_df_, t_cl_[0])
+        l_y_ = []
+        for d_ in l_df_: l_y_ += [d_[var_].to_numpy(dtype=float, na_value=np.nan), np.array([np.nan])]
+        y_ = np.concatenate(l_y_[:-1])
         
         width_ = 1.5 ##if (var_==tar_) else 1.5
         msize_ = 5.5 ##if (var_==tar_) else 8.5
         
+        if (hover_ == 'full'): hovertemplate_ = ' Value: x: %{x},  y: %{y},  ' + '%{hovertext}'
+        else:                  hovertemplate_ = ' Index: %{hovertext} <br> x: %{x},  y: %{y}'  # simple: 1行目にインデックス、2行目に x・y の値
+        
         trace_ = go.Scattergl(####go.Scatter(
             name='{}'.format(var_)
-          , x=df_.index
-          , y=df_[var_]
-          , mode='markers+lines'
+          , x=x_
+          , y=y_
+          , mode='lines' #### markers+lines
           , line={"color": t_cl_[1], "width": width_}
           , marker={"size": msize_, "symbol": "circle-open-dot"}
-          , hovertemplate=' '\
-            + 'Value: x: %{x},  y: %{y},  ' + '%{hovertext}'
-          , hovertext='c: ' + df_[t_cl_[0]] + ' <br> '\
-            + 'Index: ' + df_['IDX_'] + ' <br> '\
-            + 'QL: '    + df_['QL_']  + ' <br> '\
-            + 'QN: '    + df_['QN_']  + ' '
+          , hovertemplate=hovertemplate_
+          , hovertext=text_
           , hoverlabel={"font": {"size":fontsize_base}, "namelength": 0, "bgcolor": t_cl_[1]}
         )
         return trace_
@@ -1220,12 +1333,23 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
             if (n_cl_ <= len(c_scale_qual)): cl_color = c_scale_qual[i_cl_]
             else: cl_color = c_scale_seq[int((i_cl_/n_cl_)*(len(c_scale_seq)-1))]
             
-            for d_ in d_ql_cl_wvdf[ql_cl_]: l_traces.append(def_trace(d_, qn_, (ql_, cl_color)))
+            if (0 < len(d_ql_cl_wvdf[ql_cl_])): l_traces.append(def_trace(ql_cl_, d_ql_cl_wvdf[ql_cl_], qn_, (ql_, cl_color)))
         ##:for
     ##:for
     
     #### STEPS of SLIDERS
     print("_____ def steps of sliders _____")
+    ## y の範囲・統計は、変数・カテゴリの値ごとに1回だけ計算する（ステップごとに計算しない）
+    df_wv_ = df[df['WVID'] != -1]
+    d_y_range = {}
+    for qn_ in l_col_qn:
+        y_min_ = df_wv_[qn_].min()
+        y_max_ = df_wv_[qn_].max()
+        y_rng_ = abs(y_max_ - y_min_)
+        d_y_range[qn_] = [int(y_min_ - y_rng_*0.05), int(y_max_ + y_rng_*0.15)]
+    ##:for
+    d_stat_cache = {}
+    
     def def_step(qn_, l_ql_, set_cl_):
         step_ = []
         l_ = ql_to_v_cl if (ql_to_v_cl_is) else l_ql_
@@ -1251,26 +1375,25 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
                 
                 if (set_cl_):
                     if (0 < len(d_ql_cl_wvdf[ql_cl_])):
-                        srs_  = pd.concat(d_ql_cl_wvdf[ql_cl_])[qn_]
-                        stat_ = ['{}  {:>6.2f}'.format(s[0], s[1]) for s in [
-                            ('avr', srs_.mean()),
-                            ('std', srs_.std()),
-                            ('min', srs_.min()),
-                            ('25%', srs_.quantile(0.25)),
-                            ('med', srs_.median()),
-                            ('75%', srs_.quantile(0.75)),
-                            ('max', srs_.max())]
-                        ]
+                        if ((qn_, ql_cl_) not in d_stat_cache):
+                            srs_  = pd.concat([d_[qn_] for d_ in d_ql_cl_wvdf[ql_cl_]])
+                            d_stat_cache[(qn_, ql_cl_)] = ['{}  {:>6.2f}'.format(s[0], s[1]) for s in [
+                                ('avr', srs_.mean()),
+                                ('std', srs_.std()),
+                                ('min', srs_.min()),
+                                ('25%', srs_.quantile(0.25)),
+                                ('med', srs_.median()),
+                                ('75%', srs_.quantile(0.75)),
+                                ('max', srs_.max())]
+                            ]
+                        stat_ = d_stat_cache[(qn_, ql_cl_)]
                         anno_text_ = ' {}  "{}" <br>  {} '.format(ql_, cl_, " <br>  ".join(stat_))
                     else:
                         anno_text_ = ' {}  "{}" '.format(ql_, cl_)
                     ##:if (0<len(srs_))
                 ##:if (set_cl_)
                 
-                y_min_ = df.query('WVID != -1')[qn_].min()
-                y_max_ = df.query('WVID != -1')[qn_].max()
-                y_rng_ = abs(y_max_ - y_min_)
-                y_range_ = [int(y_min_ - y_rng_*0.05), int(y_max_ + y_rng_*0.15)]
+                y_range_ = d_y_range[qn_]
                 
                 step_.append({
                   'label' : sl_label
@@ -1318,7 +1441,7 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
         , 'bgcolor': "blue"
         , 'activebgcolor': "snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         },
         { 'steps': sl2_step_
         , 'x': l_loc_[1][0], 'xanchor': 'left'
@@ -1330,7 +1453,7 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
         , 'bgcolor':"blue"
         , 'activebgcolor':"snow"
         , 'borderwidth': 2.5
-        , 'transition': go.layout.slider.Transition(duration=350)
+        , 'transition': go.layout.slider.Transition(duration=trans_ms_)
         }
         ]
         return slider_
@@ -1400,7 +1523,8 @@ def gen_interact_layered_wave(df, l_col_ql, l_col_qn, tar_, d_cfg_):
     ,   showlegend=False
     )
     
-    ## プロットを作成
+    ## プロットを作成（開いた直後は最初のボタンの状態にする）
+    _set_visible(l_traces, d_l_viz[qn_ql_])
     fig_ = go.Figure(dict(data=l_traces, layout=layout))
     
     #print("fig.data"  , fig_.data  ,'\n')##

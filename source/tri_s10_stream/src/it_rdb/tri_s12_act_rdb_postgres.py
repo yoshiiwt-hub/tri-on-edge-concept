@@ -4,17 +4,18 @@
 """
 ########################################
 # TriEdge Act Trigger Module
-# Ver: 07.g.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string、決まり文句の func_qmode などを削除。動作は変えない）
+# Ver: 08.a.20261218    By: IWATA,Y.'s Agent AI
+# Mod: キー列（upsert_key。表の列名のリスト。複数可）を書けば UPSERT するようにした（2つのトリガーで同じ書き方。統計の upsert は削除）。
+#      1行ごとに SAVEPOINT で区切り、失敗した行だけを取り消す（前の行まで取り消されていたのを直す）。書いた時刻の列名 inserted_at_col を追加
 ########################################
 セグメントの値や統計量を、上位 DB（PostgreSQL）のテーブルへ登録する出口
 
 主要関数:
-a_insert_to_pg_trigger      # セグメントの全行を PostgreSQL のテーブルへ INSERT する。
-a_calc_stats_to_pg_trigger  # セグメントの統計量を求め、PostgreSQL のテーブルへ INSERT する。
+a_insert_to_pg_trigger      # セグメントの全行を PostgreSQL のテーブルへ INSERT する（upsert_key を書けば UPSERT）。
+a_calc_stats_to_pg_trigger  # セグメントの統計量を求め、PostgreSQL のテーブルへ INSERT する（upsert_key を書けば UPSERT）。
 
 位置づけ: エッジで集めたデータを上位側の DB に蓄積する。DB の接続・テーブル管理の部品は tri_s19_rdb_postgres、統計量の算出は tri_s10_stream_wave_stat を使う。
-設計意図: 接続時にテーブルを自動で作成し、既存のテーブルとの構成の食い違いを確かめて、配置時の設定ミスを起動時に見つける。登録しない列・JSONB の列・UTC から日本時間に変える列・固定値を入れる列を設定で指定し、DB 側のテーブル設計に合わせられるようにする。接続に失敗したり途中で切れたりしたら、つなぎ直してセグメントを書き直し（リトライ）、続けて失敗したら接続できない（not_connectable）とする。接続できない状態の記録・再接続の間隔は tri_s01_connect_state に任せる。
+設計意図: キー列（upsert_key）を書けば、同じキーの行を新しい値で上書きし（UPSERT）、機器ごと・セグメントごとの最新の値を保てるようにする（死活監視の結果等）。接続時にテーブルを自動で作成し、既存のテーブルとの構成の食い違いを確かめて、配置時の設定ミスを起動時に見つける。登録しない列・JSONB の列・UTC から日本時間に変える列・固定値を入れる列を設定で指定し、DB 側のテーブル設計に合わせられるようにする。接続に失敗したり途中で切れたりしたら、つなぎ直してセグメントを書き直し（リトライ）、続けて失敗したら接続できない（not_connectable）とする。接続できない状態の記録・再接続の間隔は tri_s01_connect_state に任せる。
 前提・制約: 接続情報は環境変数（PG_HOST / PG_PORT / PG_DB / PG_USER / PG_PASS）で渡す。
 """
 MODULE_NAME = "ACT_RDB"
@@ -28,7 +29,7 @@ import queue
 import sys
 import time
 import traceback
-from   typing   import Any, Dict, Sequence, Optional
+from   typing   import Any, Dict, List, Sequence, Optional
 
 """external library"""
 ## pg8000（PostgreSQL）は tri_s19_rdb_postgres が使う
@@ -115,6 +116,31 @@ def _format_row_values(col_def_selected: Dict[int, Any], values: Sequence[Any]) 
     return ", ".join(parts)
 
 
+def _add_inserted_at_col(config: Dict[str, Any], col_def_selected: Dict[int, Any]) -> bool:
+    """
+    insert_when_inserted が true なら、書いた時刻の列（列名は inserted_at_col。省略時 uploaded_datetime）を最後に足す
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（新規。2つのトリガーで共通）
+    Returns: 足したか
+    """
+    if not config.get("insert_when_inserted", False):
+        return False
+    name = config.get("inserted_at_col", "uploaded_datetime")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError(f"config['inserted_at_col'] must be a non-empty string. Got: {name!r}")
+    name = name.strip()
+    if any(str(v[0]).lower() == name.lower() for v in col_def_selected.values()):
+        raise ValueError(f"config['inserted_at_col'] {name!r} is already a column of the table")
+    col_def_selected[len(col_def_selected)] = [name, "time", "key", "key", "Timestamp When Data Inserted"]
+    return True
+
+
+def _make_write_sql(schema: str, table: str, col_def_selected: Dict[int, Any], upsert_key: List[str]) -> str:
+    """upsert_key があれば UPSERT、無ければ INSERT の SQL（2つのトリガーで共通）"""
+    if upsert_key:
+        return rdb.pg_make_upsert_sql(schema, table, col_def_selected, upsert_key)
+    return rdb.pg_make_insert_sql(schema, table, col_def_selected)
+
+
 ########################################
 # Act Trigger Functions
 ########################################
@@ -139,7 +165,12 @@ def a_insert_to_pg_trigger(
         {"<col>": {"src": "const", "value": 値}} / {"<col>": {"src": "now"}} / {"<col>": {"src": "now", "format": "%Y-%m-%d %H:%M:%S"}}
         現在時刻はセグメントごとに1回取得（全行で同じ）。format 省略時は datetime のまま（time 型の列向け）
         UTC→JST 変換の後に上書きする。hide_col_loc に含まれる列・範囲外・src の誤りは起動時エラー
-    Mod: 2026.10.21    By: IWATA, Y.'s Agent AI（列の指定を Find と同じ列番号に変更）
+    - upsert_key: キー列（表の列名のリスト。複数可。文字列1つでもよい）。書けば UPSERT（キー以外の全列を新しい値で上書き）
+        同じセグメントに同じキーの行が複数あれば、後の行が残る。新しく作るテーブルはキー列を主キーにする
+        既存のテーブルは、キー列の組合せに主キー・UNIQUE が無ければ止める（テーブルは変えない）
+    - insert_when_inserted / inserted_at_col: 書いた時刻の列を足す（列名の省略時は uploaded_datetime）
+    - 1行の INSERT / UPSERT の失敗は、その行だけを取り消して飛ばす（1行ごとに SAVEPOINT で区切る）
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（upsert_key / inserted_at_col を追加。1行ごとに SAVEPOINT で区切る）
     """
 
     TRIGGER_NAME = "a_pg_insert_imq_trigger"
@@ -177,11 +208,8 @@ def a_insert_to_pg_trigger(
             col_def_selected[_ind] = v
             _ind += 1
 
-        # (テーブル登録日時)
-        insert_when_inserted = config.get("insert_when_inserted", False)
-        if insert_when_inserted :
-            _ind = len(col_def_selected.keys())
-            col_def_selected[_ind] = ["uploaded_datetime", "time", "key", "key", "Timestamp When Data Inserted"]
+        # (テーブル登録日時。列名は inserted_at_col。省略時 uploaded_datetime)
+        insert_when_inserted = _add_inserted_at_col(config, col_def_selected)
 
         base.output_log(MODULE_NAME, f"col_def_selected: {col_def_selected}", log_file)
         base.output_log(MODULE_NAME, f"jsonb_col_loc_selected: {jsonb_col_loc_selected}", log_file)
@@ -209,9 +237,11 @@ def a_insert_to_pg_trigger(
             raise ValueError(f"config['not_connectable_action'] must be 'skip' / 'wait'. Got: {not_connectable_action!r}")
         exclude_last_row  = bool(config.get("exclude_last_row" , True))
 
-        # INSERT SQL 生成
-        sql_insert = rdb.pg_make_insert_sql(pg_schema, pg_table, col_def_selected)
-        base.output_log(MODULE_NAME, f"INSERT SQL: {sql_insert}", log_file)
+        # INSERT / UPSERT SQL 生成（upsert_key を書けば UPSERT）
+        upsert_key = rdb.pg_resolve_upsert_key(config, col_def_selected)
+        sql_insert = _make_write_sql(pg_schema, pg_table, col_def_selected, upsert_key)
+        sql_kind   = "UPSERT" if upsert_key else "INSERT"
+        base.output_log(MODULE_NAME, f"{sql_kind} SQL: {sql_insert}", log_file)
 
         base.output_log(MODULE_NAME,
             f"{TRIGGER_NAME} pg={pg_target}  retry_max={retry_max}  retry_wait_sec={retry_wait_sec}  "
@@ -220,7 +250,7 @@ def a_insert_to_pg_trigger(
         base.output_log(MODULE_NAME,
             f"{TRIGGER_NAME} Init OK."
             f'  table="{pg_schema}"."{pg_table}"'
-            f"  exclude_last_row={exclude_last_row}", log_file)
+            f"  exclude_last_row={exclude_last_row}  upsert_key={upsert_key}", log_file)
 
     except Exception as e:
         ErrorIF.report_exception(
@@ -263,8 +293,11 @@ def a_insert_to_pg_trigger(
     def _prepare_table() -> None:
         """テーブルを作成し（無ければ）、構成を確かめる"""
         nonlocal table_ready
-        rdb.pg_ensure_table(conn_pg, pg_schema, pg_table, col_def_selected, log_file)   # テーブル自動作成（存在しなければ）
+        rdb.pg_ensure_table(conn_pg, pg_schema, pg_table, col_def_selected, log_file, pk_cols=upsert_key)   # テーブル自動作成（存在しなければ）
         schema_errors = rdb.pg_check_schema(conn_pg, pg_schema, pg_table, col_def_selected, log_file)  # スキーマ整合チェック（既存テーブルも含め必ず実行）
+        if upsert_key and not rdb.pg_has_unique_key(conn_pg, pg_schema, pg_table, upsert_key):
+            schema_errors.append(f"upsert_key {upsert_key} に主キー（PRIMARY KEY）・ユニーク制約（UNIQUE）がありません"
+                                 f"（UPSERT に必要。テーブルは変えないため、制約を足すか別のテーブル名にしてください）")
         if schema_errors:
             raise ValueError(
                 f"DB Schema Invalid."
@@ -448,7 +481,7 @@ def a_insert_to_pg_trigger(
                 n_err = 0
                 cur = conn_pg.cursor()
                 try:
-                    _now = dt.now()  # col_custom_value の現在時刻（セグメント内の全行で同じ時刻）
+                    _now = dt.now(JST)  # col_custom_value の現在時刻（セグメント内の全行で同じ時刻）
                     for row_num, row_val in enumerate(segment, start=1):
                         row_val_selected = [v for i, v in enumerate(row_val) if i not in hide_col_loc]
 
@@ -478,17 +511,20 @@ def a_insert_to_pg_trigger(
                             rdb.pg_apply_col_custom_value(row_val_selected, col_custom_map, _now)
 
                         if insert_when_inserted:
-                            row_val_selected.append(dt.now())
+                            row_val_selected.append(dt.now(JST))
 
+                        cur.execute("SAVEPOINT triedge_row")   # 1行ごとに区切る（失敗した行だけを取り消す）
                         try:
-                            cur.execute(sql_insert, tuple(row_val_selected))
+                            cur.execute(sql_insert, rdb.pg_to_db_params(conn_pg, row_val_selected))   # tz 付きの時刻を tz なしにそろえる
+                            cur.execute("RELEASE SAVEPOINT triedge_row")
                             n_ok += 1
 
                         except Exception as e_rec:
-                            # レコード単体エラー：ロールバックしてスキップ（最初の数行は「列名=値」も出して原因の列を追えるようにする）
-                            # 接続が切れていればロールバックも失敗するので、そのまま上へ（セグメントを書き直す）
-                            conn_pg.rollback()
-                            _msg = f"Record INSERT Error: seg_id={seg_id}  row={row_num}  {e_rec}"
+                            # レコード単体エラー：その行だけ取り消してスキップ（最初の数行は「列名=値」も出して原因の列を追えるようにする）
+                            # 接続が切れていれば取り消しも失敗するので、そのまま上へ（セグメントを書き直す）
+                            cur.execute("ROLLBACK TO SAVEPOINT triedge_row")
+                            cur.execute("RELEASE SAVEPOINT triedge_row")
+                            _msg = f"Record {sql_kind} Error: seg_id={seg_id}  row={row_num}  {e_rec}"
                             if n_err < _ERR_VALUES_MAX_ROWS:
                                 _msg += f"\n    values: {_format_row_values(col_def_selected, row_val_selected)}"
                             base.output_log(MODULE_NAME, _msg, log_file)
@@ -499,7 +535,7 @@ def a_insert_to_pg_trigger(
 
                 # セグメント全体コミット
                 conn_pg.commit()
-                base.output_log(MODULE_NAME, f"PostgreSQL INSERT 完了: seg_id={seg_id}  ok={n_ok}  err={n_err}")
+                base.output_log(MODULE_NAME, f"PostgreSQL {sql_kind} 完了: seg_id={seg_id}  ok={n_ok}  err={n_err}")
 
             try:
                 written = _run_with_retry(_insert_segment, f"seg_id={seg_id}")
@@ -556,7 +592,7 @@ def a_calc_stats_to_pg_trigger(
 ) -> None:
     """
     波形統計量を算出し、PostgreSQL テーブルへ INSERT する Act Trigger
-    Mod: 2026.06.24    By: IWATA,Y.
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（upsert を upsert_key に一本化。insert_when_inserted / inserted_at_col を追加）
 
     ■ 動作概要
         1. segment を受信
@@ -571,11 +607,11 @@ def a_calc_stats_to_pg_trigger(
         を参照（TriEdgeDoc_01-5_波形統計量算出_設定ガイド.md も参照）。
 
     ■ テーブル仕様
-        固定列: seg_id BIGINT, seg_ts_start TIMESTAMP, seg_ts_end TIMESTAMP, seg_rows INTEGER
+        固定列: seg_id BIGINT, seg_ts_start TIMESTAMPTZ, seg_ts_end TIMESTAMPTZ, seg_rows INTEGER（新しく作る場合）
         可変列: out_coldef の dtype に応じて自動生成（pg_ensure_table / pg_check_schema を使用）
-        重複時: upsert=true の場合のみ ON CONFLICT(seg_id) DO UPDATE（デフォルト: false = 通常INSERT）
-                ※ upsert=true を使う場合、対象テーブルの seg_id 列に事前に
-                   UNIQUE または PRIMARY KEY 制約を付与しておくこと（pg_ensure_table は付与しない）
+        書いた時刻: insert_when_inserted / inserted_at_col（a_insert_to_pg_trigger と同じ。列名の省略時 uploaded_datetime）
+        重複時: upsert_key（表の列名のリスト。例 ["seg_id"]）を書けば ON CONFLICT (キー列) DO UPDATE（キー以外の全列を上書き）
+                新しく作るテーブルはキー列を主キーにする。既存のテーブルは、キー列に主キー・UNIQUE が無ければ止める
 
     ■ PostgreSQL設定
         pg_schema, pg_table        : 保存先テーブル
@@ -583,7 +619,7 @@ def a_calc_stats_to_pg_trigger(
         reconnect_interval_sec     : 接続できない間の再接続の間隔（既定 10.0）
         not_connectable_action     : 接続できない間に届いたセグメント（skip / wait。既定 skip）
         exclude_last_row           : セグメント終点行（変化後の行）を集計対象から除外するか（デフォルト: true）
-        upsert                     : true の場合 ON CONFLICT(seg_id) DO UPDATE で上書き（デフォルト: false）
+        upsert_key                 : キー列（表の列名のリスト。複数可）。書けば UPSERT（省略時は INSERT）
     """
 
     TRIGGER_NAME = "a_calc_stats_to_pg_trigger"
@@ -610,6 +646,8 @@ def a_calc_stats_to_pg_trigger(
         }
         for _k, _v in sorted(out_coldef.items(), key=lambda x: int(x[0])):
             col_def_selected[len(col_def_selected)] = _v
+        # (テーブル登録日時。列名は inserted_at_col。省略時 uploaded_datetime)
+        insert_when_inserted = _add_inserted_at_col(config, col_def_selected)
         base.output_log(MODULE_NAME, f"col_def_selected: {col_def_selected}", log_file)
 
         # 接続設定
@@ -629,17 +667,12 @@ def a_calc_stats_to_pg_trigger(
         if not_connectable_action not in ("skip", "wait"):
             raise ValueError(f"config['not_connectable_action'] must be 'skip' / 'wait'. Got: {not_connectable_action!r}")
         exclude_last_row  = bool(config.get("exclude_last_row" , True))
-        upsert            = bool(config.get("upsert", False))
 
-        # INSERT SQL 生成（upsert=true の場合は ON CONFLICT(seg_id) DO UPDATE を付加）
-        sql_insert = rdb.pg_make_insert_sql(pg_schema, pg_table, col_def_selected)
-        if upsert:
-            _update_cols = ", ".join(
-                f'"{col_def_selected[i][0]}" = EXCLUDED."{col_def_selected[i][0]}"'
-                for i in range(1, len(col_def_selected))  # seg_id(0) 以外を上書き
-            )
-            sql_insert += f' ON CONFLICT ("{col_def_selected[0][0]}") DO UPDATE SET {_update_cols}'
-        base.output_log(MODULE_NAME, f"INSERT SQL: {sql_insert}", log_file)
+        # INSERT / UPSERT SQL 生成（upsert_key を書けば UPSERT。a_insert_to_pg_trigger と同じ）
+        upsert_key = rdb.pg_resolve_upsert_key(config, col_def_selected)
+        sql_insert = _make_write_sql(pg_schema, pg_table, col_def_selected, upsert_key)
+        sql_kind   = "UPSERT" if upsert_key else "INSERT"
+        base.output_log(MODULE_NAME, f"{sql_kind} SQL: {sql_insert}", log_file)
 
         base.output_log(MODULE_NAME,
             f"{TRIGGER_NAME} pg={pg_target}  retry_max={retry_max}  retry_wait_sec={retry_wait_sec}  "
@@ -648,7 +681,7 @@ def a_calc_stats_to_pg_trigger(
         base.output_log(MODULE_NAME,
             f"{TRIGGER_NAME} Init OK."
             f'  table="{pg_schema}"."{pg_table}"'
-            f"  exclude_last_row={exclude_last_row}  upsert={upsert}", log_file)
+            f"  exclude_last_row={exclude_last_row}  upsert_key={upsert_key}", log_file)
 
     except Exception as e:
         ErrorIF.report_exception(
@@ -691,8 +724,11 @@ def a_calc_stats_to_pg_trigger(
     def _prepare_table() -> None:
         """テーブルを作成し（無ければ）、構成を確かめる"""
         nonlocal table_ready
-        rdb.pg_ensure_table(conn_pg, pg_schema, pg_table, col_def_selected, log_file)   # テーブル自動作成（存在しなければ）
+        rdb.pg_ensure_table(conn_pg, pg_schema, pg_table, col_def_selected, log_file, pk_cols=upsert_key)   # テーブル自動作成（存在しなければ）
         schema_errors = rdb.pg_check_schema(conn_pg, pg_schema, pg_table, col_def_selected, log_file)  # スキーマ整合チェック（既存テーブルも含め必ず実行）
+        if upsert_key and not rdb.pg_has_unique_key(conn_pg, pg_schema, pg_table, upsert_key):
+            schema_errors.append(f"upsert_key {upsert_key} に主キー（PRIMARY KEY）・ユニーク制約（UNIQUE）がありません"
+                                 f"（UPSERT に必要。テーブルは変えないため、制約を足すか別のテーブル名にしてください）")
         if schema_errors:
             raise ValueError(
                 f"DB Schema Invalid."
@@ -875,17 +911,18 @@ def a_calc_stats_to_pg_trigger(
 
             """セグメント単位 PostgreSQL 書込み（接続の失敗はリトライ）"""
             # col_def_selected の列順に値を組み立て（build_statsで欠落したキーはNULL）
-            row_val = tuple(
-                stats_dict.get(col_def_selected[i][0]) for i in range(len(col_def_selected))
-            )
+            row_val = [stats_dict.get(col_def_selected[i][0]) for i in range(len(col_def_selected))]
+            if insert_when_inserted:
+                row_val[-1] = dt.now(JST)   # 書いた時刻の列（col_def_selected の最後）
+            row_val = tuple(row_val)
 
             def _insert_stats() -> None:
                 cur = conn_pg.cursor()
                 try:
-                    cur.execute(sql_insert, row_val)
+                    cur.execute(sql_insert, rdb.pg_to_db_params(conn_pg, row_val))   # tz 付きの時刻を tz なしにそろえる
                     conn_pg.commit()
                     base.output_log(MODULE_NAME,
-                        f"PostgreSQL INSERT 完了: seg_id={seg_id}", log_file)
+                        f"PostgreSQL {sql_kind} 完了: seg_id={seg_id}", log_file)
                 finally:
                     try: cur.close()
                     except Exception: pass
@@ -894,7 +931,7 @@ def a_calc_stats_to_pg_trigger(
                 written = _run_with_retry(_insert_stats, f"seg_id={seg_id}")
             except Exception as e_ins:
                 base.output_log(MODULE_NAME,
-                    f"Stats INSERT Error: seg_id={seg_id}  {e_ins}"
+                    f"Stats {sql_kind} Error: seg_id={seg_id}  {e_ins}"
                     f"\n    values: {_format_row_values(col_def_selected, row_val)}", log_file)
                 raise
             if fatal_error is not None:

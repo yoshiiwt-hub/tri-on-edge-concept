@@ -4,6 +4,9 @@
 """
 ########################################
 # MT-method (Mahalanobis-Taguchi) Unit Space Learning
+# Ver: 03.d.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 出力の名前を [dataset_title]_us_MT.json にした（日時を付けない。同名のファイルがあれば飛ばす）。設定の title は使わない。
+#      JSON に dataset_info（dataset_title / dataset_module / dataset_comment）を入れる
 # Ver: 03.c.20261102    By: IWATA, Y.'s Agent AI
 # Mod: モジュール冒頭の Docstring を規約に合わせて簡素化
 ########################################
@@ -13,14 +16,13 @@
 main                   # 統計量のテーブルから単位空間を作り、JSON に保存する（tri_s20_learn_us_runner から呼ばれる）。
 mahalanobis_unitspace  # 学習データの行列から、平均・共分散行列の逆行列・分散を求める。
 
-位置づけ: 出力（{title}_unit_space.json）は、Stream の tri_s12_act_diag_mt がそのまま読む。
+位置づけ: 出力（[dataset_title]_us_MT.json）は、Stream の tri_s12_act_diag_mt がそのまま読む（dataset_info は人が見るための情報で、Stream は読まない）。
 設計意図: 共分散行列には疑似逆行列を使い、変数どうしの相関が強くても計算が止まらないようにする。
 前提・制約: データは統計量のテーブル（1セグメント = 1行。load_data）。単位空間の変数にする列（mt_target_col_names）は、Stream の診断で使う統計量の列名と一致させる。
 """
 MODULE_NAME = "LEARN_MT"
 
 """standard library"""
-from   datetime import datetime as dt
 import os
 import sys
 import traceback
@@ -79,8 +81,10 @@ def main(TITLE: str, df: pd.DataFrame, col_def: Dict[str, Any], config: Dict[str
         if not mt_target_col_names:
             raise ValueError("mt_target_col_names is required in config")
 
-        title  = config.get("title", TITLE)
-        outdir = config.get("outdir", "./output/")
+        outdir    = config.get("outdir", "./output/")
+        save_path = os.path.join(outdir, utl.out_name(TITLE, "us", "MT", ext=".json"))
+        if utl.skip_if_exists(save_path, MODULE_NAME):
+            return None
 
         missing = [c for c in mt_target_col_names if c not in df.columns]
         if missing:
@@ -98,9 +102,9 @@ def main(TITLE: str, df: pd.DataFrame, col_def: Dict[str, Any], config: Dict[str
                 MODULE_NAME)
 
         unit_space = mahalanobis_unitspace(matrix, mt_target_col_names)
+        if config.get("dataset_info"): unit_space["dataset_info"] = config["dataset_info"]  # どのデータで作ったか（人が見るため）
 
         os.makedirs(outdir, exist_ok=True)
-        save_path = os.path.join(outdir, f"{title}_unit_space_{dt.now().strftime('%Y%m%d%H%M%S')}.json")
         utl.save_json(unit_space, save_path, enc_="utf-8")####utf-8-sig
         utl.log(f"単位空間を保存: {save_path}  変数数={len(mt_target_col_names)}", MODULE_NAME)
 

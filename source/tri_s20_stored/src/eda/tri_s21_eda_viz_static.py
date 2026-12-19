@@ -4,6 +4,13 @@
 """
 ########################################
 # EDA Visualizer
+# Ver: 01.i.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 設定の static_graphs で作るグラフの種類を選べるようにした（runner は、省略・空なら呼ばない。知らない値は止める）。画像は [dataset_title]_eda_VizSt フォルダに
+#      [dataset_title]_eda_VizSt_[種類]_[詳細].png で保存し、あれば描かずに飛ばす。Excel（[dataset_title]_eda_VizSt.xlsx）は OUTDIR の直下に、毎回作り直す
+# Ver: 01.h.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 出力の名前を [dataset_title]_eda_VizSt.xlsx（画像は [dataset_title]_eda_VizSt で始まる名前）にした。Excel があれば、グラフも作らずに飛ばす
+# Ver: 01.g.20261214    By: IWATA,Y.'s Agent AI
+# Mod: docstring の対話的なグラフのモジュール名を tri_s21_eda_viz_ui_report に変更
 # Ver: 01.f.20261130    By: IWATA,Y.'s Agent AI
 # Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）。role が key / numeric / categorical 以外の列があれば止める
 ########################################
@@ -11,10 +18,13 @@
 
 主要関数:
 main            # グラフの画像と Excel のレポートを作る（tri_s20_eda_runner の visualise から呼ばれる）。
+check_static_graphs  # 設定の static_graphs を検証し、作るグラフの種類のリストを返す（runner の起動時にも呼ぶ）。
 _parse_col_def  # col_def から、説明変数・目的変数・質的変数・量的変数・型が str の質的変数の列名を組み立てる。
 
-位置づけ: グラフの生成とレポートの作成そのものは tri_s29_eda_vz_dt（旧 AnalyzeFunctionsVZ_DT）が受け持ち、このモジュールは col_def から引数を組み立てて呼び出す。対話的に確かめる場合は tri_s21_eda_viz_interact を使う。
+位置づけ: グラフの生成とレポートの作成そのものは tri_s29_eda_vz_dt（旧 AnalyzeFunctionsVZ_DT）が受け持ち、このモジュールは col_def から引数を組み立てて呼び出す。対話的に確かめる場合は tri_s21_eda_viz_ui_report を使う。
 設計意図: col_def の role / var_type から引数を自動で組み立て、データセットごとにグラフの設定を書かなくて済むようにする。画像を Excel に埋め込み、ファイル1つで共有できるようにする。
+出力: OUTDIR/[dataset_title]_eda_VizSt.xlsx（目次。種類ごとに列を分け、画像のファイル名・リンク・画像を縦に並べる）と、
+      OUTDIR/[dataset_title]_eda_VizSt/[dataset_title]_eda_VizSt_[種類]_[詳細].png（画像。あれば描かずに飛ばす。1枚だけ作り直すときは、その画像を消す）
 前提・制約: col_def の role は key / numeric / categorical（それ以外は止める）、var_type は key / explanatory / objective。量的変数に欠損がある行は除いて描く。
 """
 MODULE_NAME = "Eda_Visualizer"
@@ -93,6 +103,24 @@ def _parse_col_def(
 
 
 ########################################
+# static_graphs の検証
+########################################
+def check_static_graphs(value: Any) -> List[str]:
+    """
+    設定の static_graphs を検証し、作るグラフの種類のリストを返す（None・空なら []。作らない）
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+    Raises: ValueError（リストでない・知らない値がある）
+    """
+    from eda.tri_s29_eda_vz_dt import STATIC_GRAPH_KINDS
+    if value is None:
+        return []
+    if (not isinstance(value, list)) or any(g not in STATIC_GRAPH_KINDS for g in value):
+        raise ValueError(f"eda.static_graphs は {list(STATIC_GRAPH_KINDS)} から選んだリストにしてください"
+                         f"（作らないなら [] か省略）。Got: {value!r}")
+    return [g for g in STATIC_GRAPH_KINDS if g in value]
+
+
+########################################
 # Public Entry Point（tri_s20_eda_runner.py から呼ばれる）
 ########################################
 def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) -> None:
@@ -105,11 +133,13 @@ def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) 
         TITLE   : レポートタイトル（画像ファイル名・Excelファイル名のプレフィックスに使われる）
         df      : pandas.DataFrame（load ステップの戻り値）
         col_def : 列定義辞書（load ステップの戻り値。フォーマットは本モジュールdocstring参照）
+        config  : OUTDIR / static_graphs（作る種類。runner は、1つ以上あるときだけ呼ぶ）
     """
     from eda import tri_s29_eda_vz_dt as AFVD  # 可視化本体（画像保存・Excelレポート生成）
 
     utl.log("Visualize Start.", MODULE_NAME)
     OUTPUT = config.get("OUTDIR", "./output/")
+    graphs = check_static_graphs(config.get("static_graphs"))
 
     featurename, targetname, target_is, IsQualittv, IsQuanttv, IsQlStr = _parse_col_def(col_def)
     utl.log(
@@ -131,10 +161,19 @@ def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) 
     IS_MOBILE = bool(str(Path(__file__).resolve())[:9] in ["/storage/"])
     figsize = [4.2, 6.5, 300, 0.5, 10] if IS_MOBILE else [3000 / 300, 2000 / 300, 300, 1.0, 10]
 
+    # 画像は [TITLE]_eda_VizSt フォルダに置く（あれば描かずに飛ばす）。Excel は OUTDIR の直下に、毎回作り直す（今ある画像と合わせるため）
+    base_name = utl.out_name(TITLE, "eda", "VizSt")
+    img_dir   = os.path.join(outdir, base_name, "")
+    os.makedirs(img_dir, exist_ok=True)
+    utl.log(f"graphs={graphs}  img_dir={img_dir}", MODULE_NAME)
+
     cfg = dict(
         figsize=figsize,
-        title=TITLE,
-        outdir=outdir,
+        title=base_name,                                     # 画像の名前の先頭
+        xlsx_path=os.path.join(outdir, base_name + ".xlsx"),
+        img_rel=base_name + "/",                             # Excel から見た画像のフォルダ（リンクに使う）
+        sheet_name="VizSt",
+        outdir=img_dir,
         FC="darkslategray",
         EC="snow",
     )
@@ -143,6 +182,7 @@ def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) 
     # AnalyzeFunctionsVZ_DT.py の __main__ ブロックと同じく事前に除外しておく
     df_viz = df.dropna(subset=IsQuanttv) if IsQuanttv else df
 
-    AFVD.gen_viz_report(featurename, targetname, target_is, df_viz, IsQualittv, IsQuanttv, cfg, IsQlStr)
+    AFVD.gen_viz_report(featurename, targetname, target_is, df_viz, IsQualittv, IsQuanttv, cfg, IsQlStr, graphs)
 
     utl.log(f"Visualize End.  outdir={outdir}", MODULE_NAME)
+    return None

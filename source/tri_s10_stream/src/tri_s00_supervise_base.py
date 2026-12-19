@@ -4,8 +4,8 @@
 """
 ########################################
 # Supervise Base Module
-# Ver: 03.m.20261124    By: IWATA, Y.
-# Mod: cast_dtype が、型変換に失敗した列の番号のリストも返すようにした（戻り値が3つになる）
+# Ver: 03.n.20261217    By: IWATA,Y.'s Agent AI
+# Mod: オンデマンド通知の要求のコメントを、Operator の通知（notifiers）の作りに合わせた（動作は変えない）
 ########################################
 全モジュールが共通で使う、パス・設定・ログ・状態の置き場となる基盤
 
@@ -537,7 +537,7 @@ def metrics_get_all() -> Dict[str, Dict[str, Any]]:
 # On-Demand Notify Request Queue
 ########################################
 # トリガー・StreamCore が「今の metrics を通知してほしい」という要求を積み、
-# Operator（t_ondemand_notify_worker）が取り出して Teams 等へ送る。
+# Operator（t_ondemand_dispatcher_worker）が取り出し、notifiers の ondemand を持つ送り先それぞれへ配る。
 # ・送る内容は、Operator が送信時点で読む metrics のスナップショット（要求には値を持たせない）
 # ・上限付き（_NOTIFY_MAXLEN 件）。あふれた古い要求は捨て、件数を数えて取り出し時に返す
 # ・要求が入ったら Event を立て、Operator がすぐ気づけるようにする
