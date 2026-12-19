@@ -34,6 +34,13 @@
 """
 ########################################
 # EDA Visualization Library [Static]（旧 AnalyzeFunctionsVZ_DT）
+# Ver: 01.j.20261215    By: IWATA,Y.'s Agent AI
+# Mod: image_to_excel で、画像をセルの範囲（横 30列 × 縦は縦横の比から）に貼るようにした（Excel の環境によって画像がセルより大きく表示され、隣と重なっていたため）
+# Ver: 01.i.20261215    By: IWATA,Y.'s Agent AI
+# Mod: gen_viz_report で作るグラフの種類を選べるようにした（graphs_。省略時は全部）。画像の名前を [title]_[種類]_[詳細].png にし、あれば描かずに飛ばす。
+#      image_to_excel を、方眼紙のセルに、種類ごとに列を分けて縦に並べる形（ファイル名 → 画像へのリンク → 画像）にした（Excel は毎回作り直す）
+# Ver: 01.h.20261215    By: IWATA,Y.'s Agent AI
+# Mod: Excel のファイル名・シート名を、cfg の xlsx_name / sheet_name で指定できるようにした（省略時は今までどおり {title}_img.xlsx / {title}）
 # Ver: 01.g.20261130    By: IWATA,Y.'s Agent AI
 # Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）（単体テストとコメントのみ。動作は変えない）
 ########################################
@@ -42,7 +49,8 @@
 主要関数:
 gen_viz_report  # 説明変数・目的変数の組み合わせに応じたグラフをまとめて作り、Excel に埋め込む。
 visualiseData   # 種類（箱ひげ・ヒストグラム・散布図・折れ線・ヒートマップ等）を指定して、グラフを1つ描く。
-image_to_excel  # 画像を Excel のシートに埋め込む。
+image_to_excel  # 画像を Excel のシートに、種類ごとに列を分けて縦に並べて埋め込む（ファイル名・画像へのリンク・画像）。
+STATIC_GRAPH_KINDS  # 作れるグラフの種類（line / box / hist / heat_cat / scat_tar / scat_fea / corr / pca）。Excel の列の並びもこの順。
 
 位置づけ: tri_s21_eda_viz_static から呼ばれる。既存の可視化ライブラリ（AnalyzeFunctionsVZ_DT）を Stored 領域に取り込んだもの。
 設計意図: 1つのグラフの生成に失敗しても、残りのグラフと Excel の出力は続ける（_safe で保護）。
@@ -61,6 +69,7 @@ np.set_printoptions(threshold=20)
 np.set_printoptions(edgeitems=5)
 import math
 import os
+import re               #画像の名前に使えない文字の置き換え
 import pandas as pd
 pd.options.display.precision    = 3
 pd.options.display.float_format = '{:.2f}'.format
@@ -91,6 +100,11 @@ import seaborn as sns
 ########################################
 
 
+#################### グラフの種類 ####################
+## Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（新規）
+## 作れるグラフの種類。gen_viz_report の graphs_ で選ぶ。Excel の列の並びもこの順
+STATIC_GRAPH_KINDS = ("line", "box", "hist", "heat_cat", "scat_tar", "scat_fea", "corr", "pca")
+
 #################### 可視化 ####################
 ## v09e.20230101
 ## savefile = visualiseData(DF, graph, LstColumn, catColumn, EXEC_CFG)
@@ -104,12 +118,24 @@ import seaborn as sns
 ##    save    :BOOL (1: save graph)
 ##    outdir  :STR for output directry
 ##    figsize :LIST of size [x,y,dpi,line,font]
+##    savename:STR of image file name without .png (optional. default: graph title)
+##             Mod: 2026.12.15 By: IWATA,Y.'s Agent AI（あれば描かずに飛ばし、そのパスを返す）
 ##  savefile  :STR of saved image filename
 def visualiseData(DF, graph, LstColumn, catColumn, EXEC_CFG):
     print("_____ VISUALIZE DATA _____")
     print(dt.datetime.now(),'\n')
     
     if (len(DF[LstColumn[0]].dropna())==0): return "ERROR: df empty"
+    
+    ## 画像の名前が決まっていて、同じ名前の画像があれば、描かずに飛ばす（作り直すときは、画像を消す）
+    SAVENAME_ = EXEC_CFG.get("savename")
+    if (SAVENAME_) and (EXEC_CFG.get("save",True)):
+        savefile_ = EXEC_CFG.get("outdir","output/")+SAVENAME_+".png"
+        if (os.path.exists(savefile_)):
+            print("SKIP  あるので作らずに飛ばします:", savefile_)##
+            return '{}'.format(savefile_).replace("\\","/")
+        ##:if
+    ##:if
     
     qry_ = EXEC_CFG.get("query", None)
     if (qry_ not in [None,'']):
@@ -806,7 +832,7 @@ def visualiseData(DF, graph, LstColumn, catColumn, EXEC_CFG):
     
     savefile = ''
     if (SAVE):
-        savefile = SAVEDIR+TITLE+".png"
+        savefile = SAVEDIR+(EXEC_CFG.get("savename") or TITLE)+".png"
         plt.savefig(savefile, facecolor=FC, edgecolor=EC)
         print("SAVE TO", savefile)##
     ##:if
@@ -822,73 +848,80 @@ def visualiseData(DF, graph, LstColumn, catColumn, EXEC_CFG):
 ########################################
 
 ########################################
-def image_to_excel(l_img, d_param):
+def image_to_excel(d_kind_imgs, d_param):
+    """
+    画像を Excel のシートに埋め込む（Excel は毎回作り直す）
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（種類ごとに列を分けて縦に並べる形に作り直した）
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（画像を px の大きさで置く形から、開始のセルと終了のセルを決めて貼る形（TwoCellAnchor）にした。
+         列の幅は文字の幅、行の高さはポイント、画像は px と単位が違い、Excel の環境（スマートフォン・フォントなど）によって
+         画像がセルより大きく表示され、隣の種類の画像と重なっていたため。セルの範囲に貼れば、どの環境でも重ならない）
+      - セルは、どこも同じ大きさの方眼紙（約 23px 四方）
+      - 種類ごとに、1つの列（画像の幅ぶんのセル）を使い、縦に並べる。種類が変わったら、右の列に移る
+      - 画像ごとに、ファイル名（文字）→ 画像へのリンク（クリックで開く）→ 画像、の順に置く
+    d_kind_imgs : {種類: [画像のパス, ...]}（この順に左から並べる）
+    d_param     : xlsx_path（Excel のパス）/ sheet_name / img_rel（Excel から見た画像のフォルダ。リンクに使う）/
+                  img_cols（画像の横の列数。省略時 30。縦の行数は、画像の縦横の比から求める）
+    戻り値: 貼った画像の数
+    """
     import openpyxl
-    import cv2
-    import re
-    
-    ## ワークブック設定
-    wb_name = d_param["title"]+'_img.xlsx'
-    ws_name = d_param["title"]
-    cel_h , cel_w  = 16     , 12
-    
-    if (os.path.exists(d_param["outdir"]+wb_name)):
-        wb = openpyxl.load_workbook(d_param["outdir"]+wb_name)
-        if (ws_name not in wb.sheetnames): wb.create_sheet(title=ws_name)
-    else:
-        wb = openpyxl.Workbook()
-        wb.worksheets[0].title = ws_name
-    ##:if
-    ws = wb[ws_name]
-    
-    for i in range(9999): ws.row_dimensions[i].height = cel_h
-    for a1,a2 in [(a1,a2) for a1 in ['','A','B','C','D'] for a2 in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ']: ws.column_dimensions[a1+a2].width = cel_w
-    
-    ## シートに画像貼り付け
-    ## (画像のサイズ)
-    ####
-    buf = np.fromfile(l_img[0], np.uint8)
-    size_img = cv2.imdecode(buf, cv2.IMREAD_UNCHANGED)
-    ####size_img = cv2.imread(l_img[0])
-    ####
-    img_height, img_width = size_img.shape[:2]
-    
-    ## (セルのサイズ)
-    h_img_row = int(img_height*0.5 / cel_h*0.75 + 1)##
-    w_img_row = int(img_width *0.5 / cel_w*0.13 + 1)##
-    
-    ## (画像を貼り付け)
-    def add_img_to_ws(lis_, dic_):
-        inter_r, inter_c = 4, 1
-        
-        for i_ in range(len(lis_)):
-            if (dic_["array"]=="v"): row_,col_ = dic_["start"][0]+(h_img_row+inter_r)*i_, dic_["start"][1]
-            if (dic_["array"]=="h"): row_,col_ = dic_["start"][0], dic_["start"][1]+(w_img_row+inter_c)*i_
-            
-            str_1 = re.sub('.+/','', l_img[i_])[:-4]
-            str_1 = re.sub(".+\['", "['", str_1)
-            str_1 = re.sub("'\].+", "']", str_1)
-            str_2 = re.sub('.+/','', l_img[i_])[:-4]
-            str_2 = re.sub(".+\['", "['", str_2)
-            str_2 = re.sub(".+'\]_", "" , str_2)
-            str_2 = "" if (str_2==str_1) else str_2
-            str_1 = str_1+".." if (str_1[-1] != "]") else str_1
-            if (str_2.rfind("bins")!=-1): str_2 = str_2[:str_2.rfind("_")]
-            ws.cell(row=row_,column=col_).value = '{}    {}'.format(str_1, str_2)
-            
-            img_ = openpyxl.drawing.image.Image(l_img[i_])
-            img_.width  = img_.width  *0.5
-            img_.height = img_.height *0.5
-            img_.anchor = ws.cell(row=row_+1, column=col_).coordinate
-            ws.add_image(img_)
+    from openpyxl.styles import Font
+    from openpyxl.drawing.spreadsheet_drawing import TwoCellAnchor, AnchorMarker
+
+    CELL_PX = 23                     # 方眼紙のセルの大きさ（px）
+    COL_W   = (CELL_PX - 5) / 7      # 列の幅（文字数の単位。px = 7 * 幅 + 5）
+    ROW_H   = CELL_PX * 0.75         # 行の高さ（pt）
+    IMG_C   = int(d_param.get("img_cols", 30))   # 画像の横の列数
+    TOP, LEFT, GAP_C, GAP_R = 3, 2, 2, 2   # 見出しの次の行・左端の列・種類の間の列・画像の間の行
+
+    xlsx_path = d_param["xlsx_path"]
+    if (os.path.exists(xlsx_path)): os.remove(xlsx_path)
+    wb = openpyxl.Workbook()
+    ws = wb.worksheets[0]
+    ws.title = d_param.get("sheet_name") or "VizSt"
+    ws.sheet_format.defaultColWidth  = COL_W
+    ws.sheet_format.defaultRowHeight = ROW_H
+    ws.sheet_format.customHeight     = True
+
+    n_img = 0
+    col_  = LEFT
+    max_row = TOP
+    for kind_, l_img_ in d_kind_imgs.items():
+        l_img_ = [p for p in l_img_ if (isinstance(p, str)) and (os.path.exists(p))]
+        if (len(l_img_)==0): continue
+        ws.cell(row=TOP-1, column=col_, value=kind_).font = Font(bold=True, size=14)
+        row_ = TOP
+        for p_ in l_img_:
+            name_ = os.path.basename(p_)
+            ws.cell(row=row_, column=col_, value=name_)
+            c_ = ws.cell(row=row_+1, column=col_, value="画像を開く")
+            c_.hyperlink = d_param.get("img_rel","")+name_
+            c_.style = "Hyperlink"
+            try:
+                img_ = openpyxl.drawing.image.Image(p_)
+                # 縦の行数は、画像の縦横の比から求める（セルは方眼紙で、ほぼ真四角）
+                h_cells = max(1, round(IMG_C * img_.height / img_.width))
+                img_.width, img_.height = IMG_C*CELL_PX, h_cells*CELL_PX
+                # 開始のセルと終了のセルを決めて貼る（0 始まり。終了は、その次のセルの左上）
+                img_.anchor = TwoCellAnchor(editAs="twoCell",
+                                            _from=AnchorMarker(col=col_-1, row=row_+1),
+                                            to=AnchorMarker(col=col_-1+IMG_C, row=row_+1+h_cells))
+                ws.add_image(img_)
+                n_img += 1
+            except Exception as e_:
+                # 壊れた画像などは、名前とリンクだけ残して続ける
+                print(f"WARNING: Excelへの画像埋め込み中にエラーが発生したためスキップします: {p_}: {e_}")
+                h_cells = 1
+            ##:try
+            row_ += 2 + h_cells + GAP_R
         ##:for
-        return 3+row_+h_img_row, 1+col_+w_img_row
-    ##:def
-    
-    r_,c_ = add_img_to_ws(l_img, d_param)
-    wb.save(d_param["outdir"]+wb_name)
-    
-    return r_, c_
+        max_row = max(max_row, row_)
+        col_ += IMG_C + GAP_C   # 次の種類の列は、画像の列数 + 空の列 GAP_C 先
+    ##:for
+
+    ws.freeze_panes = ws.cell(row=TOP, column=1).coordinate   # 種類の見出しを、縦にスクロールしても残す
+    wb.save(xlsx_path)
+    print("SAVE TO", xlsx_path, " images:", n_img)##
+    return n_img
 ##:def
 ########################################
 
@@ -978,7 +1011,11 @@ def _pca_eigenvector(df_, n_com_):
 ########################################
 ## Mod: 2026.11.28    By: IWATA, Y.'s Agent AI（引数 ql_str_ を追加。質的・量的、文字・数値の判別を col_def で行う）
 ##   ql_str_ : col_def の型が str の質的変数の一覧（折れ線で番号に置き換える列）。省略時は、すべての質的変数を対象にする
-def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
+## Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（引数 graphs_ を追加。画像の名前を [title]_[種類]_[詳細].png にし、あれば描かずに飛ばす。Excel を種類ごとの列にする）
+##   graphs_ : 作るグラフの種類（STATIC_GRAPH_KINDS から選ぶ）。省略時は全部
+##   cfg_    : title（画像の名前の先頭）/ outdir（画像のフォルダ）/ xlsx_path（Excel のパス）/ img_rel（Excel から見た画像のフォルダ）/
+##             sheet_name / figsize / FC / EC
+def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None, graphs_=None):
     print("_____ GEN VISUALIZE REPORT _____")
     print(dt.datetime.now(),'\n')
     
@@ -990,6 +1027,15 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
     
     ## 型が str の質的変数（col_def で判別。データ型では判別しない）
     l_ql_str_ = list(ql_) if (ql_str_ is None) else list(ql_str_)
+    
+    ## 作るグラフの種類
+    l_graphs_ = list(STATIC_GRAPH_KINDS) if (graphs_ is None) else [g for g in STATIC_GRAPH_KINDS if (g in graphs_)]
+    
+    ## 画像の名前（拡張子なし）: [title]_[種類]_[詳細]。ファイル名に使えない文字・空白・括弧は - にする
+    def _nm(kind_, *parts_):
+        detail_ = "_".join(re.sub(r'[\\/:*?"<>|\[\]\'\s,()]+', '-', str(p)).strip('-') for p in parts_ if (p not in ['', None]))
+        return '{}_{}{}'.format(cfg_["title"], kind_, ('_'+detail_[:120]) if (detail_) else '')
+    ##:def
     
     def def_var(tar_, tar_is_, ql_, qn_):
         fea_ql_     = [s for s in ql_ if (s != tar_)]
@@ -1012,13 +1058,13 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
         
         l_imf = []
         if (tar_is_=='ql') and (1<=len(fea_qn_)):
-            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'box', [c_], tar_, cfg_))
-            l_imf.append(visualiseData(df_, 'box', fea_qn_, '', cfg_))
+            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'box', [c_], tar_, {**cfg_, "savename": _nm('box', c_, 'by', tar_)}))
+            l_imf.append(visualiseData(df_, 'box', fea_qn_, '', {**cfg_, "savename": _nm('box', 'all')}))
         ##:if
         
         if (tar_is_=='qn') and (1<=len(fea_ql_)):
-            for c_ in fea_ql_: l_imf.append(visualiseData(df_, 'box', [tar_], c_, cfg_))
-            l_imf.append(visualiseData(df_, 'box', [tar_]+fea_qn_, '', cfg_))
+            for c_ in fea_ql_: l_imf.append(visualiseData(df_, 'box', [tar_], c_, {**cfg_, "savename": _nm('box', tar_, 'by', c_)}))
+            l_imf.append(visualiseData(df_, 'box', [tar_]+fea_qn_, '', {**cfg_, "savename": _nm('box', 'all')}))
         ##:if
        
         print(l_imf,len(l_imf))##
@@ -1031,18 +1077,18 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
         fea_ql_,_,_,fea_qn_ = def_var(tar_, tar_is_, ql_, qn_)
         l_imf = []
         if (tar_is_=='ql') and (1<=len(fea_qn_)):
-            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'hist', [c_], tar_, cfg_))
-            l_imf.append(visualiseData(df_, 'hist', fea_qn_, '', cfg_))
+            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'hist', [c_], tar_, {**cfg_, "savename": _nm('hist', c_, 'by', tar_)}))
+            l_imf.append(visualiseData(df_, 'hist', fea_qn_, '', {**cfg_, "savename": _nm('hist', 'all')}))
         ##:if
         
         if (tar_is_=='qn') and (1<=len(fea_ql_)):
-            for c_ in fea_ql_: l_imf.append(visualiseData(df_, 'hist', [tar_], c_, cfg_))
-            l_imf.append(visualiseData(df_, 'hist', [tar_]+fea_qn_, '', cfg_))
+            for c_ in fea_ql_: l_imf.append(visualiseData(df_, 'hist', [tar_], c_, {**cfg_, "savename": _nm('hist', tar_, 'by', c_)}))
+            l_imf.append(visualiseData(df_, 'hist', [tar_]+fea_qn_, '', {**cfg_, "savename": _nm('hist', 'all', tar_+'-first')}))
         ##:if
         
         if (tar_ in ['',None]) and (1<=len(fea_qn_)):
-            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'hist', [c_], '', cfg_))
-            l_imf.append(visualiseData(df_, 'hist', fea_qn_, '', cfg_))
+            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'hist', [c_], '', {**cfg_, "savename": _nm('hist', c_)}))
+            l_imf.append(visualiseData(df_, 'hist', fea_qn_, '', {**cfg_, "savename": _nm('hist', 'all')}))
         ##:if
         
         print(l_imf,len(l_imf))##
@@ -1056,13 +1102,13 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
         
         l_imf = []
         if (tar_is_=='ql') and (2<=len(fea_qn_)):
-            for c1, c2 in itr.combinations(fea_qn_, 2): l_imf.append(visualiseData(df_, 'scatter', [c1, c2], tar_, {**cfg_, "cat_is_qn": False}))
+            for c1, c2 in itr.combinations(fea_qn_, 2): l_imf.append(visualiseData(df_, 'scatter', [c1, c2], tar_, {**cfg_, "cat_is_qn": False, "savename": _nm('scat_tar', c1, 'x', c2, 'by', tar_)}))
         ##:if
         
         if (tar_is_=='qn') and (1<=len(fea_qn_)):
             cat_ = fea_ql_[0] if (0<len(fea_ql_)) else tar_
             cat_is_qn_ = (cat_ == tar_)  # 質的変数が無い時は、量的変数の目的変数で色を付ける
-            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'scatter', [c_, tar_], cat_, {**cfg_, "cat_is_qn": cat_is_qn_}))
+            for c_ in fea_qn_: l_imf.append(visualiseData(df_, 'scatter', [c_, tar_], cat_, {**cfg_, "cat_is_qn": cat_is_qn_, "savename": _nm('scat_tar', c_, 'x', tar_, 'by', cat_)}))
         ##:if
         
         print(l_imf,len(l_imf))##
@@ -1078,8 +1124,8 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
             cat_ = fea_ql_[0] if (0<len(fea_ql_)) else tar_
             cat_is_qn_ = (cat_ == tar_) and (tar_is_ == 'qn')  # 色の列が量的変数の目的変数か
             for c1, c2 in itr.combinations(fea_qn_, 2):
-                if (tar_is_ != ''): l_imf.append(visualiseData(df_, 'scatter', [c1, c2], cat_, {**cfg_, "cat_is_qn": cat_is_qn_}))####
-                else              : l_imf.append(visualiseData(df_, 'scatter', [c1, c2], ''  , cfg_))
+                if (tar_is_ != ''): l_imf.append(visualiseData(df_, 'scatter', [c1, c2], cat_, {**cfg_, "cat_is_qn": cat_is_qn_, "savename": _nm('scat_fea', c1, 'x', c2, 'by', cat_)}))####
+                else              : l_imf.append(visualiseData(df_, 'scatter', [c1, c2], ''  , {**cfg_, "savename": _nm('scat_fea', c1, 'x', c2)}))
             ##:for
         ##:if
         
@@ -1107,9 +1153,9 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
             if (tar_is_ != ''):
                 posfx_ = "(sort)"
                 df_v_ = df_v_.sort_values([tar_], ascending=True).reset_index(drop=True)##
-                l_imf.append(visualiseData(df_v_, gtype, cols[i_:i_+N], tar_, {**cfg_,"title":cfg_["title"]+posfx_}))
+                l_imf.append(visualiseData(df_v_, gtype, cols[i_:i_+N], tar_, {**cfg_,"title":cfg_["title"]+posfx_, "savename": _nm('line', '{:02d}'.format(i_//N+1), 'sort-by-'+str(tar_), '-'.join(str(c) for c in cols[i_:i_+N]))}))
             else:
-                l_imf.append(visualiseData(df_v_, gtype, cols[i_:i_+N], tar_, cfg_))####
+                l_imf.append(visualiseData(df_v_, gtype, cols[i_:i_+N], tar_, {**cfg_, "savename": _nm('line', '{:02d}'.format(i_//N+1), '-'.join(str(c) for c in cols[i_:i_+N]))}))####
             ##:if
             
 #            ## 平準化
@@ -1145,19 +1191,19 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
         if (0<len(l_df_cr[0][0])):
             print(len(l_df_cr[0][0]))##
             l_df_cr[0][0] = l_df_cr[0][0].reindex(index=qn_col, columns=qn_col)
-            l_imf.append(visualiseData(l_df_cr[0][0], 'heatmm', qn_col[:16], '', {**cfg_,"title":cfg_["title"]+"_Corr"}))
+            l_imf.append(visualiseData(l_df_cr[0][0], 'heatmm', qn_col[:16], '', {**cfg_,"title":cfg_["title"]+"_Corr", "savename": _nm('corr', 'spearman')}))
         ##:if
         
         if (0<len(l_df_cr[1])):
             print(len(l_df_cr[1]))##
             l_df_cr[1] = l_df_cr[1].reindex(index=ql_col, columns=ql_col)
-            l_imf.append(visualiseData(l_df_cr[1], 'heatmm', ql_col[:16], '', {**cfg_,"title":cfg_["title"]+"_Corr(crmr)"}))
+            l_imf.append(visualiseData(l_df_cr[1], 'heatmm', ql_col[:16], '', {**cfg_,"title":cfg_["title"]+"_Corr(crmr)", "savename": _nm('corr', 'cramer')}))
         ##:if
         
         if (0<len(l_df_cr[2])):
             print(len(l_df_cr[2]))##
             l_df_cr[2] = l_df_cr[2].reindex(index=qn_col, columns=ql_col)
-            l_imf.append(visualiseData(l_df_cr[2], 'heatmm', ql_col[:16], '', {**cfg_,"title":cfg_["title"]+"_Corr(crrt)"}))
+            l_imf.append(visualiseData(l_df_cr[2], 'heatmm', ql_col[:16], '', {**cfg_,"title":cfg_["title"]+"_Corr(crrt)", "savename": _nm('corr', 'ratio')}))
         ##:if
         
         print(l_imf,len(l_imf))##
@@ -1186,7 +1232,7 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
                 df_xtb_norm.index.name = tar_
                 #print(df_xtb_norm)##
                 
-                l_imf.append(visualiseData(df_xtb_norm, 'heatrt', list(df_xtb_norm.columns), '', cfg_))
+                l_imf.append(visualiseData(df_xtb_norm, 'heatrt', list(df_xtb_norm.columns), '', {**cfg_, "savename": _nm('heat_cat', tar_, 'x', c_)}))
             ##:for
         ##:if
         
@@ -1212,7 +1258,7 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
             df_vec_['p_stat'] = df_vec_[cols_].max(axis=1)
             for c in cols_: df_vec_[c+"_r"] = df_vec_[c].round(1)
             
-            l_imf.append(visualiseData(df_vec_.query('0.1<p_stat').sort_values([c+"_r" for c in cols_[:16]], ascending=False), 'heat', cols_, '', {**cfg_, "title":cfg_["title"]+"_vec", "FC":"darkslategray", "EC":"snow"}))
+            l_imf.append(visualiseData(df_vec_.query('0.1<p_stat').sort_values([c+"_r" for c in cols_[:16]], ascending=False), 'heat', cols_, '', {**cfg_, "title":cfg_["title"]+"_vec", "FC":"darkslategray", "EC":"snow", "savename": _nm('pca', 'vec')}))
         ##:if
         
         print(l_imf,len(l_imf))##
@@ -1239,55 +1285,50 @@ def gen_viz_report(fea_, tar_, tar_is_, df_, ql_, qn_, cfg_, ql_str_=None):
             return None
     ##:def
 
-    ##プロット
-    l_l_img = []
+    ##プロット（種類ごとに、画像のパスを集める。同じ画像は1回だけ）
+    d_img = {k: [] for k in l_graphs_}
+    def _add(kind_, label_, func_, *args_):
+        if (kind_ not in d_img): return None
+        l_ = _safe(label_, func_, *args_)
+        for p_ in (l_ or []):
+            if (isinstance(p_, str)) and (p_[-4:]=='.png') and (p_ not in d_img[kind_]): d_img[kind_].append(p_)
+        return None
+    ##:def
 
-    l_l_img.append(_safe('line_chart', line_chart, 'linemm', 5, tar_, tar_is_, ql_, qn_))
+    _add('line', 'line_chart', line_chart, 'linemm', 5, tar_, tar_is_, ql_, qn_)
     
-    l_l_img.append(_safe('box_plot', box_plot, tar_, tar_is_, ql_, qn_))
+    _add('box', 'box_plot', box_plot, tar_, tar_is_, ql_, qn_)
     
-    l_l_img.append(_safe('histgram(all)', histgram, '', '', '', qn_))
-    l_l_img.append(_safe('histgram(tar)', histgram, tar_, tar_is_, ql_, qn_))
-    for cat in ql_: l_l_img.append(_safe(f'histgram({cat})', histgram, cat, 'ql', ql_, qn_))####
+    _add('hist', 'histgram(all)', histgram, '', '', '', qn_)
+    _add('hist', 'histgram(tar)', histgram, tar_, tar_is_, ql_, qn_)
+    for cat in ql_: _add('hist', f'histgram({cat})', histgram, cat, 'ql', ql_, qn_)####
     
-    l_l_img.append(_safe('heatmap_cat', heatmap_cat, tar_, tar_is_, ql_, qn_))#ql_[3], 'ql', ql_[:3], qn_))
+    _add('heat_cat', 'heatmap_cat', heatmap_cat, tar_, tar_is_, ql_, qn_)
 
-    l_l_img.append(_safe('scatter_tar_plot(all)', scatter_tar_plot, tar_, tar_is_, ql_, qn_[:]))##
-    for cat in ql_: l_l_img.append(_safe(f'scatter_tar_plot({cat})', scatter_tar_plot, tar_, tar_is_, [cat], qn_[:]))
+    _add('scat_tar', 'scatter_tar_plot(all)', scatter_tar_plot, tar_, tar_is_, ql_, qn_[:])##
+    for cat in ql_: _add('scat_tar', f'scatter_tar_plot({cat})', scatter_tar_plot, tar_, tar_is_, [cat], qn_[:])
 
-    l_l_img.append(_safe('scatter_fea_plot', scatter_fea_plot, tar_, tar_is_, ql_, qn_[:5]))##
+    _add('scat_fea', 'scatter_fea_plot', scatter_fea_plot, tar_, tar_is_, ql_, qn_[:5])##
 
-    l_l_img.append(_safe('heatmap_corr', heatmap_corr, tar_, tar_is_, ql_[:10], qn_[:10]))
+    _add('corr', 'heatmap_corr', heatmap_corr, tar_, tar_is_, ql_[:10], qn_[:10])
     
-    l_l_img.append(_safe('viz_pca_vec', viz_pca_vec, tar_, tar_is_, ql_, qn_[:10]))
+    _add('pca', 'viz_pca_vec', viz_pca_vec, tar_, tar_is_, ql_, qn_[:10])
     
-    ## image list
-    l_l_img = [l for l in l_l_img if (l is not None)]
-    print(len(l_l_img), [len(l) for l in l_l_img])##
-    print(l_l_img)##
+    print({k: len(v) for k, v in d_img.items()})##
     
-    ## Excel Output
-    imgxls = cfg_["outdir"]+cfg_["title"]+"_img.xlsx"
-    if (os.path.exists(imgxls)): os.remove(imgxls)
-    
-    row, cel = 3, 2
-    for i_ in range(len(l_l_img)):
-        if (l_l_img[i_]) is None: continue
-        if (None in l_l_img[i_]): l_l_img[i_].remove(None)
-        print(i_,l_l_img[i_])##
-        try:
-            _,cel = image_to_excel(l_l_img[i_],   {"array":"v", "start":[row, cel],  "title":cfg_["title"], "outdir":cfg_["outdir"]})
-        except Exception as e_:
-            # このグループのExcel埋め込みだけ失敗（壊れた画像ファイル等）でも、
-            # 既に書き込み済みの他グループはそのまま残し、後続グループの処理も続行する
-            print(f"WARNING: Excelへの画像埋め込み中にエラーが発生したためスキップします（グループ{i_}）: {e_}")
-            traceback.print_exc()
-    ##:for
+    ## Excel Output（毎回作り直す）
+    try:
+        image_to_excel(d_img, {"xlsx_path": cfg_.get("xlsx_path") or cfg_["outdir"]+cfg_["title"]+"_img.xlsx",
+                               "sheet_name": cfg_.get("sheet_name"), "img_rel": cfg_.get("img_rel", "")})
+    except Exception as e_:
+        print(f"WARNING: Excelの出力中にエラーが発生しました: {e_}")
+        traceback.print_exc()
+    ##:try
     
     print()
     print(dt.datetime.now())
     print("_______________",'\n')
-    return l_l_img
+    return d_img
 ##:def
 ########################################
 
@@ -1314,7 +1355,7 @@ if __name__ == "__main__":
     os.makedirs(outdir, exist_ok=True)
     cfg = dict(figsize=[3000/300,2000/300,300,1.0,10], title="Wine", outdir=outdir, FC="darkslategray", EC="snow")
     
-    l_l_img = gen_viz_report(fea, tar, tar_is, df.dropna(subset=qn), ql, qn, cfg, ql_str)
-    print("images:", sum(len(l) for l in l_l_img), " excel:", os.path.exists(outdir+"Wine_img.xlsx"))
+    d_img = gen_viz_report(fea, tar, tar_is, df.dropna(subset=qn), ql, qn, cfg, ql_str)
+    print("images:", sum(len(l) for l in d_img.values()), " excel:", os.path.exists(outdir+"Wine_img.xlsx"))
 ##:if
 ########################################

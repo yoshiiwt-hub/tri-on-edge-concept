@@ -11,6 +11,9 @@
 !/src/tri_s01_connect_state.py
 !/src/tri_s01_storage_queue.py
 !/src/tri_s09_operator.py
+!/src/tri_s09_notify_common.py
+!/src/tri_s09_notify_sqlite.py
+!/src/tri_s09_notify_teams.py
 !/src/tri_s10_stream_core.py
 !/src/tri_s10_stream_wave_cutout.py
 !/src/tri_s10_stream_wave_stat.py
@@ -27,6 +30,7 @@
 !/src/tri_s12_act_tmpl_connect.py
 !/src/tri_s12_act_tmpl_queue.py
 !/src/tri_s19_extract_bitword.py
+!/src/tri_s19_sqlite.py
 !/src/tri_s19_util.py
 
 !/src/comm_ftp/
@@ -64,7 +68,6 @@
 !/src/it_rdb/
 /src/it_rdb/*
 !/src/it_rdb/tri_s11_find_rdb_postgres.py
-!/src/it_rdb/tri_s12_act_rdb_alive.py
 !/src/it_rdb/tri_s12_act_rdb_postgres.py
 !/src/it_rdb/tri_s19_rdb_postgres.py
 
@@ -102,9 +105,13 @@
 /_test/*
 !/_test/test_s01_connect_state.py
 !/_test/test_s01_storage_queue.py
+!/_test/test_s09_notify_sqlite.py
+!/_test/test_s09_notify_teams.py
+!/_test/test_s09_operator_notifier.py
 !/_test/test_s10_stream_driver.py
 !/_test/test_s10_stream_wave.py
 !/_test/test_s10_stream_stat_judge.py
+!/_test/test_s11_find_alive_notify.py
 !/_test/test_s11_find_driver.py
 !/_test/test_s11_find_ftp.py
 !/_test/test_s11_find_ftp_csv.py
@@ -112,10 +119,13 @@
 !/_test/test_s12_act_diag_dtree.py
 !/_test/test_s12_act_driver.py
 !/_test/test_s12_act_socket_log.py
-!/_test/test_s12_act_sqlite_alive.py
+!/_test/test_s12_act_rdb_postgres_upsert.py
+!/_test/test_s12_act_sqlite_insert.py
 !/_test/test_s12_act_tmpl_queue_stats.py
 !/_test/test_s12_act_viz_tk_graph_csv.py
 !/_test/test_s19_ack.py
+!/_test/test_s19_sqlite.py
+!/_test/test_s19_rdb_postgres_tz.py
 
 !/_test/sample_server/
 /_test/sample_server/*

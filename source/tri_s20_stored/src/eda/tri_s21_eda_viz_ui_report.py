@@ -4,17 +4,25 @@
 """
 ########################################
 # EDA Interactive Visualizer
+# Ver: 01.m.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 出力の名前を [dataset_title]_eda_VizUI_dist / _line / _scat / _overlap.html にした（offline で同名のファイルがあれば、グラフも作らずに飛ばす）
+# Ver: 01.l.20261214    By: IWATA,Y.'s Agent AI
+# Mod: ファイル名を tri_s21_eda_viz_interact から tri_s21_eda_viz_ui_report に変更。設定（eda）の hover（full / simple）・
+#      dist_points（all / outliers / none）・slider_transition_ms を読み、検証して tri_s29_eda_vz_ui_chart に渡す
+# Ver: 01.k.20261214    By: IWATA,Y.'s Agent AI
+# Mod: overlap：カテゴリの列が無い波形でも重ね描きできるようにした（overlap の中だけ、全件を同じカテゴリ（疑似列 __overlap_category__）として扱う）
 # Ver: 01.j.20261130    By: IWATA,Y.'s Agent AI
 # Mod: col_def の role の語を numeric / categorical に変更（旧 numetory / category）。role が key / numeric / categorical 以外の列があれば止める
 ########################################
 データの傾向・関係・波形の重なりを、拡大・絞り込みのできる対話的なグラフ（Plotly）で確かめる
 
 主要関数:
-main                   # 設定（graph_to_viz / INTERACT_MODE）に従ってグラフを作り、表示または保存する（tri_s20_eda_runner の visualise から呼ばれる）。
+main                   # 設定（graph_to_viz / INTERACT_MODE / hover / dist_points / slider_transition_ms）に従ってグラフを作り、表示または保存する（tri_s20_eda_runner の visualise から呼ばれる）。
+_chart_opts            # 設定の hover / dist_points / slider_transition_ms を検証して取り出す（誤りは ValueError）。
 _parse_col_def         # col_def から、説明変数・目的変数・質的変数・量的変数の列名を組み立てる。
 _prepare_wave_columns  # Stream のセグメントの列（seg_id / seg_ind）を、波形の重ね描きが使う列（WVID / WVPT）に変換する。
 
-位置づけ: グラフの生成そのものは tri_s29_eda_vz_ui（旧 AnalyzeFunctionsVZ_UI）が受け持ち、このモジュールは col_def から引数を組み立てて呼び出す。画像・Excel のレポートは tri_s21_eda_viz_static を使う。
+位置づけ: グラフの生成そのものは tri_s29_eda_vz_ui_chart（旧 tri_s29_eda_vz_ui、AnalyzeFunctionsVZ_UI）が受け持ち、このモジュールは col_def から引数を組み立てて呼び出す。画像・Excel のレポートは tri_s21_eda_viz_static を使う。
 設計意図: col_def の role / var_type から引数を自動で組み立て、データセットごとにグラフの設定を書かなくて済むようにする。1つのグラフの生成に失敗しても、残りのグラフは作り続ける。
 前提・制約: col_def の role は key / numeric / categorical（それ以外は止める）、var_type は key / explanatory / objective。目的変数（objective）が無いと、正しく描けないグラフがある。online（その場で表示）はブラウザ等の表示環境が必要。
 """
@@ -97,16 +105,27 @@ def _safe(label_: str, func_, *args_, hint_: str = ""):
         return None
 
 
+def _out_name(title: str, kind: str) -> str:
+    """出力の名前（拡張子なし）: [title]_eda_VizUI_[kind]（kind は graph_to_viz の名前: dist / line / scat / overlap）"""
+    return utl.out_name(title, "eda", "VizUI", kind)
+
+
+def _skip_existing(outdir: str, title: str, kind: str, mode: str) -> bool:
+    """offline で同名の HTML があれば True（グラフも作らずに飛ばす）。online は保存しないので飛ばさない"""
+    return (mode != "online") and utl.skip_if_exists(os.path.join(outdir, _out_name(title, kind) + ".html"), MODULE_NAME)
+
+
 def _save_fig(fig, outdir: str, title: str, suffix: str, mode: str) -> None:
     """
     Figure を mode に応じて出力する。
     Mod: 2026.08.09    By: IWATA,Y.
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（title に出力の名前（[dataset_title]_eda_VizUI_[種類]）を、suffix に "" を渡す形にした）
 
     Args:
         fig     : plotly.graph_objects.Figure（Noneの場合は何もしない）
         outdir  : 保存先ディレクトリ（mode="offline" 時のみ使用）
         title   : ファイル名／表示タイトルのプレフィックス
-        suffix  : サフィックス（"_Scatter" 等）
+        suffix  : サフィックス
         mode    : "offline" : HTMLファイルとして outdir へ保存する
                   "online"  : ファイルに保存せず、メモリ上の Figure をそのまま
                               fig.show() で対話的に即時表示する
@@ -181,6 +200,32 @@ def _prepare_wave_columns(df) -> Tuple[Any, bool]:
 
 
 ########################################
+# 設定の検証
+########################################
+HOVER_MODES       = ("full", "simple")
+DIST_POINTS_MODES = ("all", "outliers", "none")
+
+def _chart_opts(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    設定（eda）の hover / dist_points / slider_transition_ms を検証して返す。誤りは ValueError（理由付き）。
+      hover               : full=今までの詳しいホバー / simple=df のインデックスと x・y の値だけ（省略時 full）
+      dist_points         : 箱ひげ・分布の点 all / outliers / none（省略時 all）
+      slider_transition_ms: スライダー切替のアニメーションの長さ（ミリ秒。0 以上の整数。0 でアニメーションなし。省略時 350）
+    """
+    hover = config.get("hover", "full")
+    if hover not in HOVER_MODES:
+        raise ValueError(f"eda.hover は {list(HOVER_MODES)} のどれかにしてください。Got: {hover!r}")
+    points = config.get("dist_points", "all")
+    if points not in DIST_POINTS_MODES:
+        raise ValueError(f"eda.dist_points は {list(DIST_POINTS_MODES)} のどれかにしてください。Got: {points!r}")
+    trans = config.get("slider_transition_ms", 350)
+    if isinstance(trans, bool) or not isinstance(trans, int) or trans < 0:
+        raise ValueError(f"eda.slider_transition_ms は 0 以上の整数にしてください。Got: {trans!r}")
+    return {"hover": hover, "dist_points": points, "slider_transition_ms": trans}
+##:def
+
+
+########################################
 # Public Entry Point（tri_s20_eda_runner.py から呼ばれる）
 ########################################
 def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) -> None:
@@ -200,19 +245,20 @@ def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) 
                   使われる（呼び出しシグネチャが _func(OUTPUT, TITLE, df, col_def) で固定のため）。
                   online/offline を明示的に切り替えたい場合は、本関数を直接呼び出すこと。
     """
-    from eda import tri_s29_eda_vz_ui as AFVU  # 対話的可視化本体（Figure生成）
+    from eda import tri_s29_eda_vz_ui_chart as AFVU  # 対話的可視化本体（Figure生成）
     
     graph_to_viz = config.get("graph_to_viz", ["dist"])
 
     mode = config.get("INTERACT_MODE", "online")
     if mode not in ("offline", "online"):
         raise ValueError(f"mode must be 'offline' or 'online'. Got: {mode!r}")
+    chart_opts = _chart_opts(config)  # 誤りは、グラフを作る前に止める
 
     OUTPUT = config.get("OUTDIR", "./output/")
     outdir = os.path.join(OUTPUT, "") if OUTPUT else "./output/"
     os.makedirs(outdir, exist_ok=True)
 
-    utl.log(f"Interactive Visualize Start.  mode={mode}", MODULE_NAME)
+    utl.log(f"Interactive Visualize Start.  mode={mode}  {chart_opts}", MODULE_NAME)
 
     featurename, targetname, IsQualittv, IsQuanttv = _parse_col_def(col_def)
     utl.log(
@@ -230,35 +276,45 @@ def main(TITLE: str, df, col_def: Dict[str, List[Any]], config: Dict[str, Any]) 
     # WVID/WVPTへ変換する（既にWVID列がある場合はそのまま。無ければdfをコピーして追加する）
     df, _ = _prepare_wave_columns(df)
 
-    cfg = {"title": TITLE}
+    cfg = {"title": TITLE, **chart_opts}
 
     # 目的変数未設定時、_safe() のエラーメッセージに添えるヒント（原因が分かりやすくなるように）
     _no_tar_hint = "（目的変数(objective)が未設定なため、この処理は実行できなかった可能性があります）" \
         if (targetname is None) else ""
 
     # ---- 箱ひげ→分布 ----
-    if "dist" in graph_to_viz:
+    if ("dist" in graph_to_viz) and not _skip_existing(outdir, TITLE, "dist", mode):
         fig_dist = _safe("gen_interact_dist", AFVU.gen_interact_dist, df, IsQualittv, IsQuanttv, targetname, cfg,
                         hint_=_no_tar_hint)
-        _save_fig(fig_dist, outdir, TITLE, "_Dist", mode)
+        _save_fig(fig_dist, outdir, _out_name(TITLE, "dist"), "", mode)
 
     # ---- 折れ線（時系列／値順の傾向） ----
-    if "line" in graph_to_viz:
+    if ("line" in graph_to_viz) and not _skip_existing(outdir, TITLE, "line", mode):
         fig_line = _safe("gen_interact_linechart", AFVU.gen_interact_linechart, df, IsQualittv, IsQuanttv, targetname, cfg,
                         hint_=_no_tar_hint)
-        _save_fig(fig_line, outdir, TITLE, "_Line", mode)
+        _save_fig(fig_line, outdir, _out_name(TITLE, "line"), "", mode)
 
     # ---- 散布図（変数間の関係性） ----
-    if "scat" in graph_to_viz:
+    if ("scat" in graph_to_viz) and not _skip_existing(outdir, TITLE, "scat", mode):
         fig_scat = _safe("gen_interact_scatter", AFVU.gen_interact_scatter, df, IsQualittv, IsQuanttv, targetname, cfg,
                         hint_=_no_tar_hint)
-        _save_fig(fig_scat, outdir, TITLE, "_Scatter", mode)
+        _save_fig(fig_scat, outdir, _out_name(TITLE, "scat"), "", mode)
 
     # ---- 波形重ね合わせ（WVID列がある場合のみ） ----
-    if "overlap" in graph_to_viz:
-        cfg_layer = {**cfg, "ql_to_v_cl": IsQualittv[:2]}  # AnalyzeFunctionsVZ_UI.py の __main__ 例に合わせる
+    if ("overlap" in graph_to_viz) and not _skip_existing(outdir, TITLE, "overlap", mode):
+        # カテゴリなしの波形は、overlap の内部だけ全件同一カテゴリとして扱う。
+        df_layer = df
+        ql_layer = IsQualittv.copy()
+        if not ql_layer:
+            dummy_col = "__overlap_category__"
+            if dummy_col in df.columns:
+                raise ValueError(f"疑似カテゴリ名が既存列と重複: {dummy_col}")
+            df_layer = df.copy()
+            df_layer[dummy_col] = "0"
+            ql_layer = [dummy_col]
+        cfg_layer = {**cfg, "ql_to_v_cl": ql_layer[:2]}
         fig_layer = _safe("gen_interact_layered_wave", AFVU.gen_interact_layered_wave,
-                           df, IsQualittv, IsQuanttv, targetname, cfg_layer, hint_=_no_tar_hint)
-        _save_fig(fig_layer, outdir, TITLE, "_Layered", mode)
+                           df_layer, ql_layer, IsQuanttv, targetname, cfg_layer, hint_=_no_tar_hint)
+        _save_fig(fig_layer, outdir, _out_name(TITLE, "overlap"), "", mode)
 
     utl.log(f"Interactive Visualize End.  outdir={outdir}", MODULE_NAME)

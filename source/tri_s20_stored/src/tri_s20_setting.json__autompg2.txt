@@ -3,8 +3,14 @@
     "##_about_2": "データ：bokeh_sampledata の自動車のデータ（234件）。目的変数 hwy（numeric：高速道路での燃費）",
     "##_about_3": "キー名が ## で始まる項目は説明（コメント）。どの処理も読まない。「##キー名」の形の項目は、省略できる項目の例",
 
-    "## TITLE"  : "load_pp/autompg2.py を読む（TITLE の lower() のモジュール）。出力ファイル名の接頭辞にも使う（例: Autompg2_ColDef.json）",
-    "TITLE"     : "Autompg2",
+    "## dataset_title"  : "出力の名前の先頭（自由に付けてよい。例: SinWave_n=100）。出力は [dataset_title]_[data / eda / us / sv / model]_[種類](_[詳細]).[拡張子]（例: Autompg2_data_ColDef.json）。同じ名前のファイルがあれば、作らずに飛ばす（作り直すときは、ファイルを消すか dataset_title を変える）。使えない文字: / \\ : * ? \" < > |",
+    "dataset_title"     : "Autompg2",
+
+    "## dataset_module" : "読み込みに使う load_pp のモジュールのファイル名（.py まで書く）",
+    "dataset_module"    : "autompg2.py",
+
+    "## dataset_comment": "データセット全体のコメント（任意）。列定義（[dataset_title]_data_ColDef.json）・MT の JSON・決定木の model_info に、dataset_info としてそのまま入る",
+    "dataset_comment"   : "",
 
     "## OUTDIR" : "出力先。相対パスは本ファイルの場所を基点に解決。絶対パスも可。無ければ作成する。学習（learn / learn_sv）の出力先にも使う",
     "OUTDIR"    : "./output/",
@@ -14,9 +20,24 @@
         "## INTERACT_MODE" : "offline=グラフを OUTDIR に HTML で保存する（ブラウザで開かない） / online=その場でブラウザに表示する（表示できる環境が必要）。省略時は online",
         "INTERACT_MODE"    : "offline",
 
-        "## graph_to_viz"  : "dist=箱ひげ・分布 / line=折れ線 / scat=散布図 / overlap=波形の重ね合わせ。dist / line / scat を指定すると、統計量の Excel（{TITLE}_Stats.xlsx）もあわせて出力する",
+        "## graph_to_viz"  : "dist=箱ひげ・分布 / line=折れ線 / scat=散布図 / overlap=波形の重ね合わせ。dist / line / scat を指定すると、統計量の Excel（[dataset_title]_eda_Stats.xlsx）もあわせて出力する。[]（空）なら、統計量の Excel だけを出力する。グラフは [dataset_title]_eda_VizUI_[dist / line / scat / overlap].html",
         "## graph_to_viz_2": "autompg2 は波形のデータではない（load_wave_data が無い）ため、overlap は入れない",
-        "graph_to_viz"     : ["dist", "scat", "line"]
+        "graph_to_viz"     : ["dist", "scat", "line"],
+
+        "## static_graphs"  : "静的なグラフ（Excel の目次 [dataset_title]_eda_VizSt.xlsx と、[dataset_title]_eda_VizSt フォルダの png の画像。tri_s21_eda_viz_static）で作る種類（load_data で読む）。[] か省略なら作らない",
+        "## static_graphs_2": "種類: line=折れ線 / box=箱ひげ / hist=ヒストグラム / heat_cat=質的変数の組み合わせ / scat_tar=目的変数との散布図 / scat_fea=説明変数同士の散布図 / corr=相関 / pca=主成分の固有ベクトル。設定例は全部を書いた例。不要な種類は消す（[] か省略なら作らない）",
+        "## static_graphs_3": "グラフの枚数が多く、時間がかかる（例: Sin_wave の統計量（30件・15列）で全部作ると約1分、168枚）。静的なグラフだけを作るときは graph_to_viz を [] にする",
+        "## static_graphs_4": "画像は、あれば描かずに飛ばす（1枚だけ作り直すときは、その画像を消す）。Excel は毎回作り直し、種類ごとに列を分けて、画像のファイル名・リンク・画像を縦に並べる",
+        "static_graphs"     : ["line", "box", "hist", "heat_cat", "scat_tar", "scat_fea", "corr", "pca"],
+
+        "## hover"         : "対話的なグラフのホバー: full=詳しく表示 / simple=インデックス（load_pp で決める。例: seg_id・Timestamp・行の番号）と x・y の値だけ。データが多いときは simple が速い。省略時は full",
+        "hover"            : "full",
+
+        "## dist_points"   : "dist（箱ひげ・分布）の点: all=すべて描く / outliers=外れ値だけ / none=描かない。データが多いときは none が速い。省略時は all",
+        "dist_points"      : "all",
+
+        "## slider_transition_ms": "スライダーを切り替えるときのアニメーションの長さ（ミリ秒。0=アニメーションなし）。省略時は 350",
+        "slider_transition_ms"   : 350
     },
 
     "## learn" : "---- 教師なし学習（tri_s20_learn_us_runner.py）の設定 ----",
@@ -32,13 +53,10 @@
 
         "## learn_gb"         : "ガードバンド（tri_s21_learn_us_gb）は、セグメント内の行位置（seg_index）ごとに上限・下限を作るため、波形のデータ（sin_wave）でしか使えない。autompg2 には入れない",
 
-        "## learn_mt"   : "出力：{title}_unit_space_{日時}.json（Stream の tri_s12_act_diag_mt の unit_space_json に指定する）",
+        "## learn_mt"   : "出力：[dataset_title]_us_MT.json（Stream の tri_s12_act_diag_mt の unit_space_json に指定する）",
         "learn_mt": {
             "## mt_target_col_names" : "単位空間の変数にする列名のリスト（数値の列）。必須。数値の説明変数は displ の1列だけ（ほかは categorical）。1変数の単位空間は、平均からの距離（標準化した値）と同じになる",
-            "mt_target_col_names"    : ["displ"],
-
-            "## title"               : "出力ファイル名の接頭辞。省略時は TITLE",
-            "title"                  : "MT_Autompg2"
+            "mt_target_col_names"    : ["displ"]
 
         }
     },
@@ -52,10 +70,8 @@
         "LOAD_FUNC"           : "load_data",
         "LEARN_CONFIG_KEY"    : "learn_dtree",
 
-        "## learn_dtree" : "出力：{title}_DecisionTree_{format_version}_{日時}.json（人が見る用・Stream の推論用を兼ねる。model_info / train_result / model_detail（nodes / paths））",
+        "## learn_dtree" : "出力：[dataset_title]_sv_DTree_v[format_version].json（人が見る用・Stream の推論用を兼ねる。model_info / train_result / model_detail（nodes / paths））",
         "learn_dtree": {
-            "## title"             : "出力ファイル名の接頭辞。省略時は TITLE",
-            "title"                : "DTree_Autompg2",
 
             "## problem_type"      : "auto=目的変数が numeric なら回帰、categorical なら分類 / clf=分類 / rgr=回帰。省略時は auto。hwy は numeric なので回帰になる",
             "problem_type"         : "auto",
@@ -88,9 +104,9 @@
 
     "## model_viz" : "---- モデルの可視化（tri_s20_model_viz_runner.py）の設定 ----",
     "model_viz": {
-        "## MODEL_FILE"  : "learn_sv で作ったモデルの JSON。実際のファイル名（日時の部分）に置き換える。相対パスは本ファイルの場所を基点に解決。絶対パスも可",
-        "## MODEL_FILE_2": "木の図の HTML を、モデルの JSON と同じ場所に同じ名前で .html として保存する",
-        "MODEL_FILE"     : "_sample_model/Autompg2_DecisionTree_2.json"
+        "## MODEL_FILE"  : "learn_sv で作ったモデルの JSON。learn_sv で作ったファイル名（[dataset_title]_sv_DTree_v2.json）に置き換える。相対パスは本ファイルの場所を基点に解決。絶対パスも可",
+        "## MODEL_FILE_2": "木の図の HTML を、OUTDIR に [dataset_title]_model_DTree_v[format_version].html として保存する（dataset_title はこのファイルのもの）",
+        "MODEL_FILE"     : "_sample_model/Autompg2_sv_DTree_v2.json"
 
     }
 }

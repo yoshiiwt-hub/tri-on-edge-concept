@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [Queue Template]
-# Ver: 06.g.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string、決まり文句の func_qmode などを削除。動作は変えない）
+# Ver: 06.h.20261217    By: IWATA,Y.'s Agent AI
+# Mod: コメントの設定名を、Operator の通知の設定 notifiers に合わせた（動作は変えない）
 ########################################
 セグメントを受け取って処理する Act を作るときの雛形（キューの扱い・通知の仕組みを含む）
 
@@ -17,7 +17,7 @@ _notify_segment           # 処理したセグメントを運用系メトリク�
 
 位置づけ: 新しい Act は、この雛形の「処理を書く場所」を書き換えて作る。外部へ接続する Act の雛形は tri_s12_act_tmpl_connect。STQ の部品は tri_s01_storage_queue を使う。
 設計意図: セグメント全体の処理と行ごとの処理を書く場所を分け、どちらにも対応できるようにする。処理するたびに指定した値を運用系メトリクスへ登録し、Teams 等への通知で処理の様子を確かめられるようにする。
-前提・制約: 実際に通知するかは Operator の teams_ondemand の設定による。
+前提・制約: 実際に通知するかは Operator の notifiers（ondemand を書いた送り先）の設定による。
 """
 MODULE_NAME = "ACT_Queue"
 

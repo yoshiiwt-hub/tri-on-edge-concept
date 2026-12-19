@@ -4,6 +4,10 @@
 """
 ########################################
 # Data Load Module [Guard Band Learning Data]
+# Ver: 01.k.20261215    By: IWATA,Y.'s Agent AI
+# Mod: キャッシュの名前を cache/[cache_title]_data_raw.pickle（normal だけは _data_raw_normal）にした（cache_title は runner が dataset_title を渡す。省略時は sin_wave）
+# Ver: 01.j.20261214    By: IWATA,Y.'s Agent AI
+# Mod: インデックスを、波形は Timestamp、統計量は seg_id にした（列も残す。対話的なグラフの hover=simple でホバーに出す値）
 # Ver: 01.i.20261212    By: IWATA,Y.'s Agent AI
 # Mod: seg_id / seg_ts_start / seg_ts_end / seg_rows を既定の統計量定義の列にした（tri_s29_calc_stats が固定ヘッダを付けなくなったため。出力は変わらない）
 ########################################
@@ -15,9 +19,10 @@ load_data       # 波形から統計量を求め、統計量のテーブル（1�
 load_wave_data_normal / load_data_normal  # 上と同じ。ただし normal のファイル（sin_wave_[normal]_*）だけを読む（MT 法・ガードバンドの学習用）。
 _00_load_raw    # セグメントの CSV 群を読む（結果を pickle にキャッシュする）。
 
-位置づけ: データロードモジュールの1つ。設定の TITLE（Sin_wave）から選ばれ、tri_s20_eda_runner / tri_s20_learn_us_runner に呼ばれる。統計量は tri_s29_calc_stats で求める。
+位置づけ: データロードモジュールの1つ。設定の dataset_module（sin_wave.py）で選ばれ、tri_s20_eda_runner / tri_s20_learn_us_runner に呼ばれる。統計量は tri_s29_calc_stats で求める。
 設計意図: 読込み（重い）はキャッシュし、前処理は毎回実行する。前処理を直したときに、古いキャッシュのせいで反映されない事故を防ぐ。
-前提・制約: 強制的に読み直す場合は、cache/sin_wave_raw.pickle（normal だけのときは cache/sin_wave_raw_normal.pickle）を削除・退避する。戻り値の col_def は {"0": [name, dtype, num/cat, exp/obj, comment], ...}。
+インデックス: 波形（load_wave_data*）は Timestamp、統計量（load_data*）は seg_id（column_register_map に seg_id が無いときは行の番号）（対話的なグラフで hover=simple のとき、ホバーに出す値。名前は付けない）。
+前提・制約: キャッシュは cache/[cache_title]_data_raw.pickle（normal だけのときは cache/[cache_title]_data_raw_normal.pickle）。強制的に読み直す場合は、これを削除・退避するか、cache_title（設定の dataset_title）を変える。戻り値の col_def は {"0": [name, dtype, num/cat, exp/obj, comment], ...}。
 """
 MODULE_NAME = "SinWave"
 
@@ -47,8 +52,12 @@ import tri_s29_util as utl
 # キャッシュ先パス
 ########################################
 _CACHE_DIR     = Path(__file__).resolve().parent / "cache"
-_CACHE_RAW_PKL        = _CACHE_DIR / "sin_wave_raw.pickle"
-_CACHE_RAW_NORMAL_PKL = _CACHE_DIR / "sin_wave_raw_normal.pickle"
+_CACHE_TITLE   = "sin_wave"  # cache_title を省略したときのキャッシュの名前の先頭
+
+
+def _cache_path(cache_title: str, normal: bool = False) -> Path:
+    """キャッシュの場所: cache/[cache_title]_data_raw(_normal).pickle"""
+    return _CACHE_DIR / (utl.out_name(cache_title, "data", "raw", "normal" if normal else None) + ".pickle")
 
 # 読むファイル名の先頭（utl.list_files は先頭一致で探す）
 _PFX_ALL    = "sin_wave_"
@@ -58,17 +67,19 @@ _PFX_NORMAL = "sin_wave_[normal]"
 ########################################
 # 1. Load Raw Data (Wave Data)
 ########################################
-def _00_load_raw(pfx: str = _PFX_ALL, cache_path: Path = _CACHE_RAW_PKL) -> Tuple[pd.DataFrame, List[str]]:
+def _00_load_raw(pfx: str = _PFX_ALL, cache_path: Optional[Path] = None) -> Tuple[pd.DataFrame, List[str]]:
     """
     Load Raw Data
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（cache_path の既定を _cache_path(_CACHE_TITLE) にした）
     Mod: 2026.12.11    By: IWATA,Y.'s Agent AI（読むファイル名の先頭 pfx と、キャッシュ先 cache_path を引数にした。
          normal だけを読むときは、全件とは別のキャッシュにする）
     Mod: 2026.08.15    By: IWATA,Y.（utl.load_or_create_pickle() でキャッシュ対応。
          CSVセグメント群の読込み（utl.read_segment_csv_dir）はファイル数が多いと重いため、
-         結果を _CACHE_RAW_PKL に保存し、2回目以降はそちらから読む。
-         強制的に読み直したい場合は、_CACHE_RAW_PKL（cache/sin_wave_raw.pickle）を
-         削除するか退避すること）
+         結果をキャッシュに保存し、2回目以降はそちらから読む。
+         強制的に読み直したい場合は、キャッシュを削除するか退避すること）
     """
+    if cache_path is None:
+        cache_path = _cache_path(_CACHE_TITLE)
 
     def _read_raw() -> Tuple[pd.DataFrame, List[str]]:
         return utl.read_segment_csv_dir(
@@ -91,6 +102,8 @@ def _10_preprocess(df_raw: pd.DataFrame, header_row: List[str]) -> "tuple[pd.Dat
     """Pre-Processing"""
 
     df = df_raw.drop("seg_index", axis=1)
+    # インデックスは Timestamp（列も残す。名前は付けない：seg_id などの列名と紛れないように）
+    df.index = df["Timestamp"].to_numpy()
     print(f"df.shape={df.shape}", flush=True)##
     print(f"df.head=\n{df.head()}", flush=True)##
     
@@ -122,22 +135,22 @@ def _10_preprocess(df_raw: pd.DataFrame, header_row: List[str]) -> "tuple[pd.Dat
 ########################################
 # 3. Data Accessor (Wave Data)
 ########################################
-def load_wave_data() -> "tuple[pd.DataFrame, dict]":
-    """Data Accessor for External Module（全ファイル：normal / warn / error）"""
+def load_wave_data(cache_title: str = _CACHE_TITLE) -> "tuple[pd.DataFrame, dict]":
+    """Data Accessor for External Module（全ファイル：normal / warn / error。cache_title: キャッシュの名前の先頭。runner は dataset_title を渡す）"""
 
-    df_raw, header_row = _00_load_raw()
+    df_raw, header_row = _00_load_raw(_PFX_ALL, _cache_path(cache_title))
     df, col_def = _10_preprocess(df_raw, header_row)
 
     return df, col_def
 
 
-def load_wave_data_normal() -> "tuple[pd.DataFrame, dict]":
+def load_wave_data_normal(cache_title: str = _CACHE_TITLE) -> "tuple[pd.DataFrame, dict]":
     """
     Data Accessor for External Module（normal のファイルだけ）
     Mod: 2026.12.11    By: IWATA,Y.'s Agent AI（新規。ガードバンドの学習など、正常なデータだけで学習するときに使う）
     """
 
-    df_raw, header_row = _00_load_raw(_PFX_NORMAL, _CACHE_RAW_NORMAL_PKL)
+    df_raw, header_row = _00_load_raw(_PFX_NORMAL, _cache_path(cache_title, normal=True))
     df, col_def = _10_preprocess(df_raw, header_row)
 
     return df, col_def
@@ -207,26 +220,29 @@ def _default_stat_register_map() -> "tuple[dict, dict]":
 def load_data(
     column_register_map: "Optional[Dict[str, Any]]" = None,
     out_coldef:           "Optional[Dict[str, Any]]" = None,
+    cache_title:          str = _CACHE_TITLE,
 ) -> "tuple[pd.DataFrame, dict]":
     """Data Accessor for External Module（波形統計量版。全ファイル：normal / warn / error）"""
-    return _load_stat(load_wave_data, column_register_map, out_coldef)
+    return _load_stat(load_wave_data, column_register_map, out_coldef, cache_title)
 
 
 def load_data_normal(
     column_register_map: "Optional[Dict[str, Any]]" = None,
     out_coldef:           "Optional[Dict[str, Any]]" = None,
+    cache_title:          str = _CACHE_TITLE,
 ) -> "tuple[pd.DataFrame, dict]":
     """
     Data Accessor for External Module（波形統計量版。normal のファイルだけ）
     Mod: 2026.12.11    By: IWATA,Y.'s Agent AI（新規。MT 法の単位空間など、正常なデータだけで学習するときに使う）
     """
-    return _load_stat(load_wave_data_normal, column_register_map, out_coldef)
+    return _load_stat(load_wave_data_normal, column_register_map, out_coldef, cache_title)
 
 
 def _load_stat(
     load_wave_fn,
     column_register_map: "Optional[Dict[str, Any]]" = None,
     out_coldef:           "Optional[Dict[str, Any]]" = None,
+    cache_title:          str = _CACHE_TITLE,
 ) -> "tuple[pd.DataFrame, dict]":
     """
     波形（load_wave_fn() の戻り値）を、セグメントごとの統計量にする
@@ -252,7 +268,7 @@ def _load_stat(
 
     utl.log("Load Stat Data Start.", MODULE_NAME)
 
-    df, col_def = load_wave_fn()
+    df, col_def = load_wave_fn(cache_title=cache_title)
     
     #### 統計量定義 ####
     '''column_register_map = {
@@ -321,6 +337,8 @@ def _load_stat(
     for v in out_coldef.values():
         if v[1] == "int" and v[0] in df_stat.columns and df_stat[v[0]].notna().all():
             df_stat[v[0]] = df_stat[v[0]].astype(int)
+    # インデックスは seg_id（列も残す。名前は付けない）。seg_id の列が無いときは行の番号のまま
+    if "seg_id" in df_stat.columns: df_stat.index = df_stat["seg_id"].to_numpy()
     print(f"df_stat.shape={df_stat.shape}", flush=True)##
     print(f"df_stat.head=\n{df_stat.head()}", flush=True)##
 

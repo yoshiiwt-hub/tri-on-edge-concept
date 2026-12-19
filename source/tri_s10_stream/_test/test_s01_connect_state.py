@@ -4,8 +4,8 @@
 """
 ########################################
 # Unit Test [Connect State] / Single Run Test [Act / Find: not_connectable]
-# Ver: 01.f.20261109    By: IWATA, Y.'s Agent AI
-# Mod: pg8000 が入っていない環境では、RDB の接続できない状態のテストをスキップするようにした
+# Ver: 01.g.20261218    By: IWATA,Y.'s Agent AI
+# Mod: tri_s12_act_rdb_alive の削除に合わせ、RDB の UPSERT のテストを a_insert_to_pg_trigger + upsert_key で行うようにした
 ########################################
 tri_s01_connect_state（ConnectState）の単体テストと、
 ConnectState を使うトリガーを、止めたり戻したりできる接続先（localhost の小さなサーバ・組込みブローカー・偽の PLC など）に
@@ -33,7 +33,7 @@ ConnectState を使うトリガーを、止めたり戻したりできる接続�
         2. 続けて失敗すると not_connectable（書けなかったセグメント・スキップしたセグメントは書かない）、戻ると connectable
       F. エージェント型（f_agentic_trigger。小さなエージェントを使う）
         1. エージェントが止まると not_connectable に移り、エージェントを起動し直して connectable に戻ること
-      G. RDB（a_insert_to_pg_trigger / a_upsert_alive_to_pg_trigger / f_table_diff_bulk_trigger。偽の接続を使う）
+      G. RDB（a_insert_to_pg_trigger（INSERT / upsert_key の UPSERT）/ f_table_diff_bulk_trigger。偽の接続を使う）
         1. 起動時に DB が無くても止まらず（phase=startup で1回通知）、戻ると connectable になってテーブルを準備し、書き込むこと
         2. 書込み・読出しの途中で切れると、リトライの後 not_connectable に移り、戻ると再開すること。テーブルの構成が違えば止まること
       H. FTP act（pyftpdlib の FTP サーバ）: サーバが止まると not_connectable、既定の wait で待ち、戻ると同じファイルを送ること
@@ -888,7 +888,8 @@ def _patch_rdb(case: unittest.TestCase) -> None:
 
     for name, fn in (("pg_ping", _ping), ("pg_connect_if_needed", _connect_if_needed), ("pg_fetch_diff", _fetch_diff),
                      ("pg_ensure_table", lambda *a, **k: None),
-                     ("pg_check_schema", lambda *a, **k: list(_FakePg.schema_errors))):
+                     ("pg_check_schema", lambda *a, **k: list(_FakePg.schema_errors)),
+                     ("pg_has_unique_key", lambda *a, **k: True)):
         p = mock.patch.object(rdb, name, fn)
         p.start()
         case.addCleanup(p.stop)
@@ -947,17 +948,14 @@ class TestRdbNotConnectable(unittest.TestCase):
         q, stop = self._start_act()
         self.assertTrue(wait_until(stop.is_set))
 
-    def test_alive_not_connectable_and_back(self):
-        import src.it_rdb.tri_s12_act_rdb_alive as alive
-        for name, fn in (("pg_ensure_alive_table", lambda *a, **k: None),
-                         ("pg_load_alive_states", lambda *a, **k: {})):
-            p = mock.patch.object(alive, name, fn)
-            p.start()
-            self.addCleanup(p.stop)
+    def test_upsert_not_connectable_and_back(self):
+        from src.it_rdb.tri_s12_act_rdb_postgres import a_insert_to_pg_trigger
         col_def = {i: [n, "str", "key", "key", ""] for i, n in enumerate(base.SEG_HEADER_COLS)}
         col_def.update({4: ["device_key", "str", "key", "key", ""], 5: ["status", "str", "key", "key", ""]})
         q = queue.Queue()
-        _start_trigger(self, alive.a_upsert_alive_to_pg_trigger, q, col_def, {**self.common, "teams_notify": False})
+        _start_trigger(self, a_insert_to_pg_trigger, q, col_def,
+                       {**self.common, "pg_table": "t_alive", "exclude_last_row": False, "upsert_key": ["device_key"],
+                        "hide_col_loc": ["seg_id", "seg_ind", "seg_ts", "seg_status"]})
         seg = lambda n: [[n, 1, dt.now(), 0, f"dev{n}", "OK"]]
         keys = lambda: [r[0] for r in _FakePg.rows]                           # UPSERT の値の先頭（device_key）
         q.put(seg(1))
@@ -965,9 +963,9 @@ class TestRdbNotConnectable(unittest.TestCase):
         conn_events()
         _FakePg.down = True                                                   # DB が止まる → リトライ → not_connectable
         q.put(seg(2))
-        self.assertTrue(wait_until(lambda: cs.get_is_connectable("a_upsert_alive_to_pg_trigger") is False))
+        self.assertTrue(wait_until(lambda: cs.get_is_connectable("a_pg_insert_imq_trigger") is False))
         _FakePg.down = False
-        self.assertTrue(wait_until(lambda: cs.get_is_connectable("a_upsert_alive_to_pg_trigger") is True))
+        self.assertTrue(wait_until(lambda: cs.get_is_connectable("a_pg_insert_imq_trigger") is True))
         q.put(seg(3))
         self.assertTrue(wait_until(lambda: "dev3" in keys()))
         self.assertEqual(keys(), ["dev1", "dev3"])                           # 接続できない間のセグメント（dev2）は書かない

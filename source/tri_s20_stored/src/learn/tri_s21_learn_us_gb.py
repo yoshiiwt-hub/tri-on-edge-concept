@@ -4,6 +4,8 @@
 """
 ########################################
 # Guard Band Learning
+# Ver: 03.f.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 出力の名前を [dataset_title]_us_GB.csv / [dataset_title]_us_GB_plot.png にした（日時を付けない。同名のファイルがあれば飛ばす）。設定の title は使わない
 # Ver: 03.e.20261108    By: IWATA, Y.'s Agent AI
 # Mod: モジュールへの言及を整理
 ########################################
@@ -13,14 +15,13 @@
 main         # 波形データからガードバンドを作り、CSV に保存する（tri_s20_learn_us_runner から呼ばれる）。
 gen_wave_gb  # 行位置ごとに上限・下限を求め、幅の調整・判定しない区間の指定を適用する。
 
-位置づけ: 出力（{title}_GB_Def.csv）は、Stream の tri_s12_act_diag_gb / tri_s12_act_diag_gb_viz がそのまま読む。
+位置づけ: 出力（[dataset_title]_us_GB.csv）は、Stream の tri_s12_act_diag_gb / tri_s12_act_diag_gb_viz がそのまま読む。
 設計意図: 上限・下限を広げる幅（値の方向・位置の方向）と、波形の端の判定しない区間を設定で調整し、過検出を抑えられるようにする。ガードバンド自体を画像で確かめられるようにする（save_plot）。
 前提・制約: データは波形（1セグメント = 複数行。load_wave_data）。列 seg_ind を seg_index に改名して使う。pandas / numpy を使う（オフラインの学習専用のため、エッジの「標準ライブラリのみ」の方針の対象外）。
 """
 MODULE_NAME = "LEARN_GB"
 
 """standard library"""
-from   datetime import datetime as dt
 import os
 from   pathlib import Path
 import sys
@@ -169,7 +170,7 @@ def _plot_gb(
     ax.grid(True, alpha=0.3)
 
     os.makedirs(outdir, exist_ok=True)
-    save_path = os.path.join(outdir, f"{title}_GB_Plot_{dt.now().strftime('%Y%m%d%H%M%S')}.png")
+    save_path = os.path.join(outdir, utl.out_name(title, "us", "GB", "plot", ".png"))
     fig.tight_layout()
     fig.savefig(save_path, dpi=fig_dpi, facecolor=field_color, edgecolor=edge_color)
     plt.close(fig)
@@ -177,12 +178,14 @@ def _plot_gb(
     return save_path
 
 
-def gen_wave_gb(df_wv: pd.DataFrame, val_to_judge: str, cfg: Dict[str, Any]) -> pd.DataFrame:
+def gen_wave_gb(df_wv: pd.DataFrame, val_to_judge: str, cfg: Dict[str, Any]) -> Optional[pd.DataFrame]:
     """
     波形に対してガードバンドを生成する
     Mod: 2026.07.17    By: IWATA,Y.（_gb_mt_learn_diag.py の gen_wave_gb を移植。
          save_plot オプションでガードバンド自体の可視化画像を保存できるようにした。
          ※ 判定（診断）結果の可視化は対象外。ガードバンドそのものの可視化のみ）
+    Mod: 2026.12.15    By: IWATA,Y.'s Agent AI（出力の名前を [title]_us_GB.csv / _plot.png にし、同名のファイルがあれば飛ばす。
+         出力がすべてあるときは計算もせずに None を返す）
     """
     title:  str = cfg.get("title", "GB")
     method: str = cfg.get("method", "mm")
@@ -193,6 +196,13 @@ def gen_wave_gb(df_wv: pd.DataFrame, val_to_judge: str, cfg: Dict[str, Any]) -> 
     outdir: str = cfg.get("outdir", "./output/")
     save_plot: bool = bool(cfg.get("save_plot", False))
     plot_config: Dict[str, Any] = cfg.get("plot_config", {})
+
+    save_path = os.path.join(outdir, utl.out_name(title, "us", "GB", ext=".csv"))
+    plot_path = os.path.join(outdir, utl.out_name(title, "us", "GB", "plot", ".png"))
+    skip_csv  = utl.skip_if_exists(save_path, MODULE_NAME)
+    skip_plot = (not save_plot) or utl.skip_if_exists(plot_path, MODULE_NAME)
+    if skip_csv and skip_plot:
+        return None
 
     col_lw = f"{val_to_judge}_GB_Lw"
     col_up = f"{val_to_judge}_GB_Up"
@@ -214,11 +224,11 @@ def gen_wave_gb(df_wv: pd.DataFrame, val_to_judge: str, cfg: Dict[str, Any]) -> 
     _apply_offset(df_gb, col_up, offset_up)
 
     os.makedirs(outdir, exist_ok=True)
-    save_path = os.path.join(outdir, f"{title}_GB_Def_{dt.now().strftime('%Y%m%d%H%M%S')}.csv")
-    df_gb.to_csv(save_path, index=False, encoding=cfg.get("encoding", "cp932"))
-    utl.log(f"ガードバンド定義を保存: {save_path}  行数={len(df_gb)}", MODULE_NAME)
+    if not skip_csv:
+        df_gb.to_csv(save_path, index=False, encoding=cfg.get("encoding", "cp932"))
+        utl.log(f"ガードバンド定義を保存: {save_path}  行数={len(df_gb)}", MODULE_NAME)
 
-    if save_plot:
+    if not skip_plot:
         plot_path = _plot_gb(df_gb, df_wv, val_to_judge, col_lw, col_up, title, outdir, plot_config)
         utl.log(f"ガードバンド可視化画像を保存: {plot_path}", MODULE_NAME)
 
@@ -248,7 +258,7 @@ def main(TITLE: str, df: pd.DataFrame, col_def: Dict[str, Any], config: Dict[str
         utl.log(f"val_to_judge={val_to_judge!r}  df.shape={df.shape}", MODULE_NAME)
 
         gen_wave_gb(df, val_to_judge, {
-            "title":      config.get("title", TITLE),
+            "title":      TITLE,  # 出力の名前の先頭（dataset_title）
             "method":     config.get("method", "mm"),
             "buffer_x":   config.get("buffer_x", 0),
             "buffer_y":   config.get("buffer_y", (0, 0)),

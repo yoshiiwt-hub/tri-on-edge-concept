@@ -4,8 +4,8 @@
 """
 ########################################
 # Unit Test [Wave Stats: judge]
-# Ver: 01.c.20261110    By: IWATA, Y.'s Agent AI
-# Mod: judge の range を「最小以上・最大未満」に変えたことに合わせ、境目のテストを直し、最小 = 最大のエラーを追加
+# Ver: 01.d.20261218    By: IWATA,Y.'s Agent AI
+# Mod: SQLite の統計の Act の改名（a_calc_stats_to_sqlite_trigger）に合わせた。終点行は Act が外すため、exclude_last_row: false で渡す
 ########################################
 統計量（tri_s10_stream_wave_stat）の judge と、統計量の act（a_save_stats_trigger）を通した出力のテスト
 
@@ -18,7 +18,7 @@
       6. judge の番号が元の列より前でも判定できること
       7. 設定の誤りは ValueError（起動時に停止）
       8. init_stats / calc_stats と、実際の act で判定結果が出力先に出ること
-         （a_save_stats_trigger: CSV / a_store_stats_trigger: SQLite の列の型 / a_send_stats_trigger: 送信した JSON）
+         （a_save_stats_trigger: CSV / a_calc_stats_to_sqlite_trigger: SQLite の列の型 / a_send_stats_trigger: 送信した JSON）
 
 実行: tri_s10_stream/ で  python -m unittest _test.test_s10_stream_stat_judge -v
 """
@@ -216,9 +216,9 @@ class TestStatJudgeAct(unittest.TestCase):
         self.assertAlmostEqual(float(rec["val_mean"]), 25.0, places=4)
 
     def test_sqlite_has_judge_columns_with_dtype(self):
-        from src.tri_s12_act_sqlite import a_store_stats_trigger
+        from src.tri_s12_act_sqlite import a_calc_stats_to_sqlite_trigger
         db_path = os.path.join(self.tmp, "stats.db")
-        self._run(a_store_stats_trigger, {"db_path": db_path})
+        self._run(a_calc_stats_to_sqlite_trigger, {"db_path": db_path, "exclude_last_row": False})   # core を通さないので全行を集計
         with sqlite3.connect(db_path) as conn:
             types = {r[1]: r[2] for r in conn.execute('PRAGMA table_info("stats")')}
             row = conn.execute('SELECT val_level, name_no, typeof(name_no) FROM "stats"').fetchall()

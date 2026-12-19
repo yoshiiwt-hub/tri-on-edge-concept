@@ -4,6 +4,8 @@
 """
 ########################################
 # Decision Tree Visualization (plotly)
+# Ver: 01.c.20261215    By: IWATA,Y.'s Agent AI
+# Mod: 入力のファイル名の説明を、新しい名前（[dataset_title]_sv_DTree_v2.json）にした（動作は変えない。runner からは保存先を渡す）
 # Ver: 01.b.20261212    By: IWATA,Y.'s Agent AI
 # Mod: モデルの JSON の読み込みを utl.read_json_safely にし、書式の誤りの行・列が分かるようにした
 ########################################
@@ -15,8 +17,9 @@ build_figure     # 木の図（plotly の Figure）を作る。
 compute_layout   # ノードの配置（x・y）を求める。
 load_model_json  # JSON を読み、形式（format・format_version）を確かめる。
 
-位置づけ: 入力は tri_s21_learn_sv_dtree が出力する {title}_DecisionTree_2_{日時}.json（model_info / train_result / model_detail）。
-            単体で実行する（__main__）。runner への組み込みは別に行う。
+位置づけ: 入力は tri_s21_learn_sv_dtree が出力する [dataset_title]_sv_DTree_v2.json（model_info / train_result / model_detail）。
+            単体で実行する（__main__）ときは、JSON と同じ場所・同じ名前の .html に保存する。
+            tri_s20_model_viz_runner からは、保存先（OUTDIR の [dataset_title]_model_DTree_v2.html）を渡される。
 図の見方:
     根が上、葉が下。true 側（条件を満たす）が左の実線、false 側が右の点線。
     ○ が分岐（条件を書く）、□ が葉（予測値を書く）。大きさは件数、色は予測値（回帰）または予測のクラス（分類）。
@@ -268,7 +271,7 @@ def main(json_path: str, out: Optional[str] = None, show: bool = False, label_ma
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="決定木の JSON（tri_s21_learn_sv_dtree の出力）を、plotly で木の図（HTML）にする")
-    ap.add_argument("json_path", help="決定木の JSON（{title}_DecisionTree_2_{日時}.json）")
+    ap.add_argument("json_path", help="決定木の JSON（[dataset_title]_sv_DTree_v2.json）")
     ap.add_argument("--out", default=None, help="保存先の HTML。省略時は JSON と同じ場所・同じ名前で .html")
     ap.add_argument("--show", action="store_true", help="保存に加えて、その場で表示する（ブラウザ等の表示環境が必要）")
     ap.add_argument("--label-max-depth", type=int, default=4, help="この深さまでのノードに文字を書く（より深いノードはマウスを重ねたときだけ）。既定 4")

@@ -4,31 +4,37 @@
 """
 ########################################
 # PostgreSQL Client Utility Module
-# Ver: 01.m.20261108    By: IWATA, Y.'s Agent AI
-# Mod: pyflakes の指摘を整理（使っていない import・変数、置き換えの無い f-string を削除。動作は変えない）
+# Ver: 01.o.20261218    By: IWATA,Y.'s Agent AI
+# Mod: キー列（複数可）を指定した UPSERT のため、pg_make_upsert_sql / pg_has_unique_key / pg_resolve_upsert_key を追加し、
+#      pg_ensure_table で主キーを付けられるようにした
 ########################################
 PostgreSQL を使うトリガーが共通で使う、接続・取得・登録・テーブル管理の部品集
 
 主要関数:
 pg_merge_env / pg_connect_if_needed               # 接続情報を環境変数で補い、切れていれば接続し直す。
+pg_to_db_params / pg_from_db_value                # 書く・読む時刻を、接続のタイムゾーンの tz なしの時刻にそろえる。
 pg_fetch_diff                                     # キー列を条件に、前回以降に追加された行を取得する。
-pg_make_insert_sql                                # col_def から INSERT 文を作る。
-pg_ensure_table / pg_check_schema                 # テーブルを作成し、既存のテーブルと col_def の食い違いを調べる。
+pg_make_insert_sql / pg_make_upsert_sql           # col_def から INSERT 文・UPSERT 文（キー列は複数可）を作る。
+pg_ensure_table / pg_check_schema                 # テーブルを作成し（キー列を主キーにできる）、既存のテーブルと col_def の食い違いを調べる。
+pg_resolve_upsert_key / pg_has_unique_key         # 設定 upsert_key を確かめる。既存のテーブルのキー列に主キー・UNIQUE があるかを調べる。
 pg_resolve_col_locs / pg_parse_col_custom_value   # Act の列の指定を、登録する行の中の位置に変換する。
 
-位置づけ: RDB 系のトリガー（tri_s11_find_rdb_postgres、tri_s12_act_rdb_postgres、tri_s12_act_rdb_alive）から呼ばれる。
+位置づけ: RDB 系のトリガー（tri_s11_find_rdb_postgres、tri_s12_act_rdb_postgres）から呼ばれる。
 設計意図: 純 Python の pg8000 を使い、コンパイル済みのドライバが使えない機器（32bit ARM の Linux 等）でも動くようにする。テーブルの自動作成と構成の照合で、配置時の設定ミスを起動時に見つける。長期の接続の管理は、ループを持つ呼び出し側が行う。
 前提・制約: 接続情報は環境変数（PG_HOST / PG_PORT / PG_DB / PG_USER / PG_PASS）で渡す。設定に書いた値があれば、そちらを優先する。
+時刻: 接続ごとにタイムゾーン（設定 pg_timezone / 環境変数 PG_TIMEZONE。省略時 Asia/Tokyo。空ならサーバの設定のまま）を決める。
+      書く時刻は tz なしにそろえて送り、読んだ tz 付きの時刻も tz なしにそろえる。TIMESTAMP 列・TIMESTAMPTZ 列のどちらでも同じ時刻になる。
 """
 
 MODULE_NAME = "UTIL_RDB"
 
 """standard library"""
 from   datetime import datetime as dt
+from   datetime import timedelta, timezone, tzinfo
 import os
 import sys
 import traceback
-from   typing import Any, Dict, List, Tuple
+from   typing import Any, Dict, List, Optional, Sequence, Tuple
 
 """external library"""
 import pg8000.dbapi as pg_dbapi   # PostgreSQL Adapter
@@ -95,7 +101,7 @@ COLDEF_TO_PG_DDL: Dict[str, str] = {
     "int"  : "INT",
     "float": "DOUBLE PRECISION",
     "str"  : "TEXT",
-    "time" : "TIMESTAMP",
+    "time" : "TIMESTAMPTZ",   # 既存の TIMESTAMP の表もそのまま使える（COLDEF_TO_PG_INFO で両方を通す）
     "jsonb": "JSONB",
 }
 
@@ -110,6 +116,87 @@ COLDEF_TO_PG_INFO: Dict[str, set] = {
 
 
 ########################################
+# 時刻（タイムゾーン）
+########################################
+
+PG_TIMEZONE_DEFAULT = "Asia/Tokyo"
+_CONN_TZ_ATTR = "_triedge_tz"   # 接続のタイムゾーン（tzinfo）を接続オブジェクトに持たせる名前
+
+
+def _resolve_pg_timezone(config: dict = None) -> str:
+    """
+    接続に使うタイムゾーンの名前を返す（設定 pg_timezone → 環境変数 PG_TIMEZONE → Asia/Tokyo）。
+    空文字なら SET しない（サーバの設定のまま）。
+    """
+    if config is not None and "pg_timezone" in config:
+        return str(config.get("pg_timezone") or "").strip()
+    return str(os.getenv("PG_TIMEZONE", PG_TIMEZONE_DEFAULT)).strip()
+
+
+def _connect_with_timezone(tz_name: str, **kwargs):
+    """
+    接続を開き、セッションのタイムゾーンを決めて、その tzinfo を接続に持たせて返す。
+    tz_name が空なら SET せず、サーバのタイムゾーンを使う。
+    サーバが知らない名前のときは、接続の失敗（例外）になる。
+    """
+    if tz_name:
+        kwargs["startup_params"] = {"TimeZone": tz_name}
+    conn = pg_dbapi.connect(**kwargs)
+    try:
+        setattr(conn, _CONN_TZ_ATTR, _query_session_tz(conn))
+    except Exception:
+        try: conn.close()
+        except Exception: pass
+        raise
+    return conn
+
+
+def _query_session_tz(conn) -> tzinfo:
+    """
+    セッションのタイムゾーンの tzinfo を返す。
+    名前で引ける（zoneinfo とそのデータがある）ときは夏時間も含めて正しく変換できる tzinfo、
+    引けないとき（Windows で tzdata が無い等）はサーバに聞いた今のオフセットの固定の tzinfo
+    """
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT current_setting('TimeZone'), EXTRACT(TIMEZONE FROM now())")
+        name, offset_sec = cur.fetchone()
+    finally:
+        cur.close()
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(str(name))
+    except Exception:
+        return timezone(timedelta(seconds=int(offset_sec)))
+
+
+def _conn_tz(conn):
+    """接続に持たせたタイムゾーン（無ければ None = この PC のタイムゾーン）"""
+    tz = getattr(conn, _CONN_TZ_ATTR, None)
+    return tz if isinstance(tz, tzinfo) else None
+
+
+def pg_from_db_value(conn, value: Any) -> Any:
+    """
+    tz 付きの datetime を、接続のタイムゾーンの tz なしの時刻にする（ほかの値はそのまま返す）。
+    TriEdge の中の時刻は tz なしの現地時刻でそろえているため、書く前・読んだ後にこれを通す。
+    """
+    if isinstance(value, dt) and value.tzinfo is not None and value.utcoffset() is not None:
+        tz = _conn_tz(conn)
+        return (value.astimezone(tz) if tz is not None else value.astimezone()).replace(tzinfo=None)
+    return value
+
+
+def pg_to_db_params(conn, values) -> tuple:
+    """
+    execute に渡す値の並びのうち、tz 付きの datetime を接続のタイムゾーンの tz なしの時刻にして返す。
+    TIMESTAMP 列は値に付いたオフセットを無視するため、tz 付きのまま送ると UTC の時刻が入る。
+    セッションのタイムゾーンと同じ tz なしの時刻で送れば、TIMESTAMP 列・TIMESTAMPTZ 列のどちらも正しく入る。
+    """
+    return tuple(pg_from_db_value(conn, v) for v in values)
+
+
+########################################
 # RDB Client Functions
 ########################################
 
@@ -117,8 +204,10 @@ def get_connection():
     """
     環境変数からpg8000接続を取得する（ショートライフ・単発用）
     ループ内で繰り返し使う場合は pg_connect_if_needed を使うこと
+    タイムゾーンは環境変数 PG_TIMEZONE（省略時 Asia/Tokyo）
     """
-    return pg_dbapi.connect(
+    return _connect_with_timezone(
+        _resolve_pg_timezone(),
         host     = os.getenv("PG_HOST", "localhost"),
         port     = int(os.getenv("PG_PORT", "5432")),
         database = os.getenv("PG_DB"  , "postgres"),
@@ -163,8 +252,10 @@ def pg_connect(config: dict):
     """
     configディクトからpg8000接続を取得して返す。
     失敗時は例外をそのまま raise する（呼び元でログ・対処）。
+    タイムゾーンは pg_timezone（無ければ環境変数 PG_TIMEZONE、省略時 Asia/Tokyo。空ならサーバの設定のまま）
     """
-    return pg_dbapi.connect(
+    return _connect_with_timezone(
+        _resolve_pg_timezone(config),
         host     = config.get("pg_host"    , "localhost"),
         port     = int(config.get("pg_port", 5432)),
         database = config.get("pg_dbname"  , ""),
@@ -241,6 +332,7 @@ def pg_fetch_diff(
         limit      : 最大取得行数
     戻り値:
         [{"col": val, ...}, ...] / 0件の場合 []
+        tz 付きの時刻（TIMESTAMPTZ 列）は、接続のタイムゾーンの tz なしの時刻にそろえる
     """
     sql = (
         f"SELECT * FROM {sch_tab_pg}"
@@ -252,7 +344,7 @@ def pg_fetch_diff(
     try:
         cur.execute(sql, (last_ts, limit))
         cols = [desc[0] for desc in cur.description]
-        return [dict(zip(cols, row)) for row in cur.fetchall()]
+        return [dict(zip(cols, (pg_from_db_value(conn, v) for v in row))) for row in cur.fetchall()]
     finally:
         cur.close()
 
@@ -277,16 +369,88 @@ def pg_make_insert_sql(
     return f'INSERT INTO "{schema}"."{table}" ({cols_str}) VALUES ({vals_str})'
 
 
+def pg_make_upsert_sql(
+    schema: str,
+    table: str,
+    col_def: dict,
+    key_cols: Sequence[str],
+) -> str:
+    """
+    col_def から UPSERT（INSERT ... ON CONFLICT (キー列) DO UPDATE SET キー以外の全列）の SQL を作る。
+    キー以外の列が無ければ DO NOTHING。値は col_def の列順に %s で渡す
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（新規）
+    """
+    keys_lc = {k.lower() for k in key_cols}
+    names = [col_def[i][0] for i in range(len(col_def))]
+    update = [n for n in names if n.lower() not in keys_lc]
+    conflict = ("DO UPDATE SET " + ", ".join(f'"{n}" = EXCLUDED."{n}"' for n in update)) if update else "DO NOTHING"
+    keys_str = ", ".join(f'"{k}"' for k in key_cols)
+    return pg_make_insert_sql(schema, table, col_def) + f" ON CONFLICT ({keys_str}) {conflict}"
+
+
+def pg_resolve_upsert_key(config: dict, col_def: dict) -> List[str]:
+    """
+    設定 upsert_key（表の列名のリスト。複数可）を確かめ、col_def の列名の書き方で返す（無ければ空リスト = INSERT）
+    文字列1つでもよい。col_def に無い列名・重複は ValueError（起動時に1回）
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（新規）
+    """
+    raw = config.get("upsert_key")
+    if raw is None or raw == []:
+        return []
+    if isinstance(raw, str):
+        raw = [raw]
+    if not isinstance(raw, list) or not all(isinstance(k, str) and k for k in raw):
+        raise ValueError(f"config['upsert_key'] must be a list of column names. Got: {raw!r}")
+    names = {col_def[i][0].lower(): col_def[i][0] for i in range(len(col_def))}
+    keys: List[str] = []
+    for k in raw:
+        if k.lower() not in names:
+            raise ValueError(f"config['upsert_key'] {k!r} is not a column of the table. Columns: {list(names.values())}")
+        if names[k.lower()] in keys:
+            raise ValueError(f"config['upsert_key'] {k!r} is duplicated")
+        keys.append(names[k.lower()])
+    return keys
+
+
+def pg_has_unique_key(conn, schema: str, table: str, key_cols: Sequence[str]) -> bool:
+    """
+    key_cols の組合せ（順序は問わない）に、主キー・ユニーク制約（またはユニークインデックス。部分・式インデックスは除く）があれば True
+    ON CONFLICT (key_cols) が使えるかの確認に使う（列名は大文字・小文字を区別しない）
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（tri_s12_act_rdb_alive の pg_has_unique_on を複数列に対応させて移した）
+    """
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT i.indexrelid, a.attname"
+            " FROM pg_index i"
+            " JOIN pg_class t     ON t.oid = i.indrelid"
+            " JOIN pg_namespace n ON n.oid = t.relnamespace"
+            " JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)"
+            " WHERE n.nspname = %s AND t.relname = %s"
+            "   AND i.indisunique AND i.indpred IS NULL AND i.indexprs IS NULL",
+            (schema, table))
+        rows = cur.fetchall()
+    finally:
+        cur.close()
+    indexes: Dict[Any, set] = {}
+    for idx, col in rows:
+        indexes.setdefault(idx, set()).add(str(col).lower())
+    want = {k.lower() for k in key_cols}
+    return any(cols == want for cols in indexes.values())
+
+
 def pg_ensure_table(
     conn,
     schema: str,
     table: str,
     col_def: dict,
     log_file: str,
+    pk_cols: Optional[Sequence[str]] = None,
 ) -> bool:
     """
-    テーブルが存在しなければ col_def の定義で CREATE する。
-    既に存在する場合は何もしない（IF NOT EXISTS）。
+    テーブルが存在しなければ col_def の定義で CREATE する（pk_cols を渡せば、その列を主キーにする）。
+    既に存在する場合は何もしない（IF NOT EXISTS。主キーも付け足さない）。
+    Mod: 2026.12.18    By: IWATA,Y.'s Agent AI（pk_cols を追加）
 
     引数:
         conn     : pg8000接続オブジェクト
@@ -314,6 +478,8 @@ def pg_ensure_table(
             )
         col_ddl_parts.append(f'  "{col_name}" {pg_type}')
 
+    if pk_cols:
+        col_ddl_parts.append("  PRIMARY KEY (" + ", ".join(f'"{c}"' for c in pk_cols) + ")")
     col_ddl = ",\n".join(col_ddl_parts)
     sql_create = (
         f'CREATE TABLE IF NOT EXISTS "{schema}"."{table}" (\n'

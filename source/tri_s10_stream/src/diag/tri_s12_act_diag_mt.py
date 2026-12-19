@@ -4,8 +4,8 @@
 """
 ########################################
 # Act Trigger Module [MT-method Diagnosis]
-# Ver: 02.g.20261212    By: IWATA,Y.'s Agent AI
-# Mod: ack の拡張子が ack_ext にかかわらず .done になる不具合を直した。ack_mode（done / judge）を追加し、judge では正常・異常で ack の拡張子を変える
+# Ver: 02.h.20261218    By: IWATA,Y.'s Agent AI
+# Mod: コメントの関数名を、SQLite の統計の Act の改名（a_calc_stats_to_sqlite_trigger）に合わせた（動作は変えない）
 ########################################
 波形の統計量を MT 法（マハラノビス距離）で評価し、正常な状態からの離れ具合で異常を見つける
 
@@ -91,7 +91,7 @@ if __name__ == '__main__':
 
 
 ########################################
-# Stats Helper（tri_s12_act_sqlite の a_store_stats_trigger と同じ考え方）
+# Stats Helper（tri_s12_act_sqlite の a_calc_stats_to_sqlite_trigger と同じ考え方）
 ########################################
 _FIXED_STATS_COLS: List[str] = ["seg_id", "seg_ts_start", "seg_ts_end", "seg_rows"]
 
