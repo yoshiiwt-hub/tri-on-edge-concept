@@ -4,6 +4,8 @@
 """
 ########################################
 # Common Connect State Module
+# Ver: 01.b.20261220    By: IWATA,Y.'s Agent AI
+# Mod: ConnectState に notify を追加。True なら、つながらなくなった・戻ったとき（状態が変わったときだけ）に ondemand 通知を要求する
 # Ver: 01.a.20261106    By: IWATA, Y.'s Agent AI
 # Mod: 新規作成（各トリガーにコピーされていた「接続できない状態」の記録・再接続の間隔・通知・ログを集約）
 ########################################
@@ -11,10 +13,10 @@
 
 主要関数:
 ConnectState                      # 1つの接続先の状態。トリガーが接続先ごとに1つ作り、判定した結果を報告する。
-ConnectState.set_not_connectable  # not_connectable への移行を記録する（状態が変わったときだけログ・メトリクス・ErrorIF）。
+ConnectState.set_not_connectable  # not_connectable への移行を記録する（状態が変わったときだけログ・メトリクス・ErrorIF・通知（notify））。
 ConnectState.should_try_reconnect # not_connectable で、再接続の間隔が過ぎたか（真なら、トリガーが再接続を試みる）。
 ConnectState.reconnect_failed     # 再接続の失敗を記録する（回数をメトリクスに、ErrorIF へ通知）。
-ConnectState.set_connectable      # connectable への復帰を記録する（状態が変わったときだけログ・メトリクス）。
+ConnectState.set_connectable      # connectable への復帰を記録する（状態が変わったときだけログ・メトリクス・通知（notify））。
 ConnectState.is_connectable       # トリガー自身が最後に報告した状態（False なら not_connectable）。
 get_is_connectable                # 外から、トリガー（と接続先）の状態を問い合わせる。
 get_connect_states                # 外から、全トリガーの状態の一覧を得る。
@@ -103,19 +105,23 @@ class ConnectState:
         reconnect_interval_sec : not_connectable の間に、再接続を試みる間隔（秒）
         module_name            : メトリクス・ログに使うトリガーの MODULE_NAME（省略時はトリガー名）
         log_file               : 状態が変わったときのログの出力先（省略時は base のログファイル）
+        notify                 : True なら、状態が変わったとき（not_connectable への移行・connectable への復帰）だけ、
+                                 base.metrics_notify(module_name, 文) で ondemand 通知を要求する（再接続の失敗では出さない）。省略時は False
     メトリクス（module_name の下）: connect_state / not_connectable_since / reconnect_fail_count / total_not_connectable
     ※ 作った時点は connectable。同じ (トリガー名, 接続先) で作り直すと、一覧の登録は新しい方に置き換わる
+    Mod: 2026.12.20    By: IWATA,Y.'s Agent AI（notify を追加）
     Mod: 2026.11.06    By: IWATA, Y.'s Agent AI
     """
 
     def __init__(self, trigger_name: str, target: str, reconnect_interval_sec: float,
-                 module_name: str = "", log_file: str = ""):
+                 module_name: str = "", log_file: str = "", notify: bool = False):
         self.trigger_name           = str(trigger_name)
         self.target                 = str(target)
         self.reconnect_interval_sec = float(reconnect_interval_sec)
         self.module_name            = module_name or self.trigger_name
         self.log_file               = log_file or globals()["log_file"]
         self.signature              = f"ConnectionFailed.comm.loop.{self.trigger_name}"
+        self.notify                 = bool(notify)
 
         self._lock                  = threading.Lock()   # 問い合わせ（別スレッド）と更新の間の読み書きを守る
         self.state                  = CONNECTABLE
@@ -137,6 +143,7 @@ class ConnectState:
         """
         not_connectable への移行を記録する（既に not_connectable なら何もしない）
         状態が変わったときだけ、ログファイル・メトリクスに出し、ErrorIF（phase=loop / category=comm）へ通知する
+        （notify=True なら ondemand 通知も要求する）
         report=False は ErrorIF へ通知しない（起動時の接続失敗を、トリガーが phase=startup で通知済みの場合など）
         """
         with self._lock:
@@ -154,6 +161,9 @@ class ConnectState:
         base.metrics_add(self.module_name, "total_not_connectable", 1)
         base.output_log(self.module_name,
             f"WARNING  {self.trigger_name} Not Connectable. {self.target}{_detail}", self.log_file)
+        if self.notify:
+            base.metrics_notify(self.module_name,
+                f"{self.trigger_name} Not Connectable. {self.target}  since {self.not_connectable_since}{_detail}")
         if report:
             ErrorIF.report_event({
                 "trigger_id": self.trigger_name,
@@ -197,7 +207,10 @@ class ConnectState:
         })
 
     def set_connectable(self) -> None:
-        """connectable への復帰を記録する（既に connectable なら何もしない）。状態が変わったときだけログファイル・メトリクスに出す"""
+        """
+        connectable への復帰を記録する（既に connectable なら何もしない）。状態が変わったときだけログファイル・メトリクスに出す
+        （notify=True なら ondemand 通知も要求する）
+        """
         with self._lock:
             if self.state == CONNECTABLE:
                 return
@@ -209,9 +222,10 @@ class ConnectState:
         base.metrics_set_last(self.module_name, "connect_state", CONNECTABLE)
         base.metrics_set_last(self.module_name, "not_connectable_since", "-")
         base.metrics_set_last(self.module_name, "reconnect_fail_count", 0)
-        base.output_log(self.module_name,
-            f"{self.trigger_name} Connectable. {self.target}  (not connectable since {since}, re-connect failed {n} times)",
-            self.log_file)
+        _msg = f"{self.trigger_name} Connectable. {self.target}  (not connectable since {since}, re-connect failed {n} times)"
+        base.output_log(self.module_name, _msg, self.log_file)
+        if self.notify:
+            base.metrics_notify(self.module_name, _msg)
 
     # ---- 状態の問い合わせ ----
 
