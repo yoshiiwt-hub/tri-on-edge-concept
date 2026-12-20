@@ -4,6 +4,8 @@
 """
 ########################################
 # Unit Test [Operator: Notifiers]
+# Ver: 02.b.20261220    By: IWATA,Y.'s Agent AI
+# Mod: "名前[グループ].項目" / "名前.項目" のキーを1行にまとめる（pair_bracket_lines）テストを追加
 # Ver: 02.a.20261217    By: IWATA,Y.'s Agent AI
 # Mod: 通知を送り先ごとのスレッド（notifiers）にしたのに合わせて作り直した
 ########################################
@@ -21,6 +23,7 @@ Operator の通知（notifiers）を、偽の通知のモジュールで確か�
       8. 知らないキー（"##" で始まるものは除く）をエラーのログに出す（一番上・notifiers の各件・periodic / ondemand の中）
       9. モードの監視（オフライン・デバッグ）は通知と別に動く
      10. メトリクスの文の並び（make_metrics_text / pair_bracket_lines）
+         "名前[グループ].項目" / "名前.項目" のキーは、名前（とグループ）ごとに1行（"項目=値" を並べる）にまとめる
 
 実行: tri_s10_stream/ で  python -m unittest _test.test_s09_operator_notifier -v
 """
@@ -295,6 +298,26 @@ class TestNotifiers(unittest.TestCase):
             "A_MOD", "- last: v",
             "B_MOD", "- total: 3", "- items[site/list]: 5　,　2026-12-16", "- x[only]: 1",
         ])
+
+    def test_metrics_text_groups_dotted_keys(self):
+        mod = {
+            "connect_state": "connectable",
+            'upload_period["A"].successes': 5, 'upload_period["A"].failures': 0,
+            'upload_period["B.x"].successes': 1,
+            "upload_period_total.successes": 6, "upload_period_total.success_rate": 1.0,
+            "upload_period_start": "2026-12-20T10:00:00",
+            "items[site.a/list]": 5, "latest_item_date[site.a/list]": "2026-12-16",
+        }
+        self.assertEqual(nc.make_metrics_text({"S3": mod}).split("\n"), [
+            "S3", "- connect_state: connectable", "- upload_period_start: 2026-12-20T10:00:00",
+            "- items[site.a/list]: 5　,　2026-12-16",
+            '- upload_period["A"]: successes=5  failures=0',
+            '- upload_period["B.x"]: successes=1',
+            "- upload_period_total: successes=6  success_rate=1.0",
+        ])
+        # 表示文字列（Teams の diff_keys の差など）は、渡された val_str をそのまま使う
+        lines = nc.pair_bracket_lines({"a.b": 3, "a.c": 4}, {"a.b": "+1", "a.c": "4"})
+        self.assertEqual(lines, [("a", "b=+1  c=4")])
 
 
 if __name__ == "__main__":

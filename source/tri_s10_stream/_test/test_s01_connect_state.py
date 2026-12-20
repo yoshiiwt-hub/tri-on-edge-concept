@@ -4,6 +4,8 @@
 """
 ########################################
 # Unit Test [Connect State] / Single Run Test [Act / Find: not_connectable]
+# Ver: 01.h.20261220    By: IWATA,Y.'s Agent AI
+# Mod: ConnectState の notify（状態が変わったときだけ ondemand 通知を要求する）のテストを追加
 # Ver: 01.g.20261218    By: IWATA,Y.'s Agent AI
 # Mod: tri_s12_act_rdb_alive の削除に合わせ、RDB の UPSERT のテストを a_insert_to_pg_trigger + upsert_key で行うようにした
 ########################################
@@ -17,6 +19,8 @@ ConnectState を使うトリガーを、止めたり戻したりできる接続�
         2. set_not_connectable / set_connectable は状態が変わったときだけ、ログファイル・メトリクス・ErrorIF に出ること
         3. should_try_reconnect は not_connectable で再接続の間隔が過ぎたときだけ真。reconnect_failed は回数を数え ErrorIF へ通知すること
         4. report=False は ErrorIF へ通知しないこと / 接続先が複数のとき・登録が無いときの問い合わせ
+        5. notify=True は、状態が変わったときだけ ondemand 通知（base.metrics_notify）を要求すること。
+           再接続の失敗では要求しないこと。notify を渡さなければ要求しないこと
       B. act socket（a_send_seg_trigger、ack_mode=true）
         1. サーバが止まると、連続 retry_max 回の失敗で not_connectable に移り、届いたセグメントはスキップすること
            （リトライは ErrorIF へ通知しない。移行の通知は1回）
@@ -260,6 +264,34 @@ class TestConnectState(unittest.TestCase):
         self.assertEqual(self._file_logs("Re-Connect Failed"), [])            # ログファイルへの出力は ErrorIF に任せる
         st.set_connectable()
         self.assertEqual(base.metrics_get_all()["MOD_RC"]["reconnect_fail_count"], 0)
+
+    def test_notify_only_on_transitions(self):
+        with mock.patch.object(base, "metrics_notify") as notify:
+            quiet = cs.ConnectState("t_quiet", "host:4", 0.0, "MOD_QUIET")    # notify を渡さない（既定 False）
+            quiet.set_not_connectable(ConnectionRefusedError("refused"), report=False)
+            quiet.set_connectable()
+            notify.assert_not_called()
+
+            st = cs.ConnectState("t_nt", "host:5", 0.0, "MOD_NT", notify=True)
+            st.set_connectable()                                              # 既に connectable → 要求しない
+            notify.assert_not_called()
+            st.set_not_connectable(ConnectionRefusedError("refused"), report=False)
+            st.set_not_connectable(ConnectionRefusedError("again"), report=False)   # 既に not_connectable → 要求しない
+            self.assertTrue(st.should_try_reconnect())
+            st.reconnect_failed(ConnectionRefusedError("refused"))            # 再接続の失敗では要求しない
+            st.reconnect_failed(ConnectionRefusedError("refused"))
+            self.assertEqual(notify.call_count, 1)
+            module, text = notify.call_args.args
+            self.assertEqual(module, "MOD_NT")
+            self.assertIn("t_nt Not Connectable. host:5", text)
+            self.assertIn("ConnectionRefusedError: refused", text)
+            st.set_connectable()
+            st.set_connectable()
+            self.assertEqual(notify.call_count, 2)
+            module, text = notify.call_args.args
+            self.assertEqual(module, "MOD_NT")
+            self.assertIn("t_nt Connectable. host:5", text)
+            self.assertIn("re-connect failed 2 times", text)
 
     def test_multiple_targets(self):
         a = cs.ConnectState("t_multi", "pg", 0.2, "MOD_MULTI")

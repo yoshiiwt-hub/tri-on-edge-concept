@@ -4,6 +4,8 @@
 """
 ########################################
 # Notify Common [Operator の通知の共通部品]
+# Ver: 01.b.20261220    By: IWATA,Y.'s Agent AI
+# Mod: pair_bracket_lines で、"名前[グループ].項目" と "名前.項目" の形のキーを、名前（とグループ）ごとに1行にまとめる
 # Ver: 01.a.20261217    By: IWATA,Y.'s Agent AI
 # Mod: 新規作成（値の出どころの確かめ・読み取りは SQLite と SPO の通知で、メトリクスの並べ方は Operator で重複していたもの）
 ########################################
@@ -91,11 +93,19 @@ def pair_bracket_lines(mod_metrics: Dict[str, Any], val_str: Dict[str, str]) -> 
     """
     1モジュールのメトリクスを、表示する行（キー, 表示文字列）のリストにする
     "prefix[識別子]" 形式のキー（items[site/list] 等）は識別子ごとにまとめ、items と latest_item_date は1行にする
+    "名前[グループ].項目" / "名前.項目" 形式のキー（upload_period["A"].successes 等）は、名前（とグループ）ごとに
+    1行にまとめ、"項目=値" を2つの空白で並べる（例 upload_period["A"]: successes=5  failures=0）
+    Mod: 2026.12.20    By: IWATA,Y.'s Agent AI（"名前[グループ].項目" / "名前.項目" のまとめを追加）
     """
     groups: Dict[str, Dict[str, str]] = {}   # 識別子 -> {prefix: 表示文字列}
     order: List[str] = []                    # 識別子の初出順（表示順の安定化のため）
+    items_by_name: Dict[str, List[str]] = {} # "名前[グループ]" / "名前" -> ["項目=値", ...]（初出順）
     lines: List[Tuple[str, str]] = []
     for k in mod_metrics:
+        d = re.match(r'^(\w+(?:\[.+\])?)\.(\w+)$', k)
+        if d:
+            items_by_name.setdefault(d.group(1), []).append(f"{d.group(2)}={val_str[k]}")
+            continue
         m = re.match(r'^(\w+)\[(.+)\]$', k)
         if m:
             prefix, ident = m.group(1), m.group(2)
@@ -114,6 +124,8 @@ def pair_bracket_lines(mod_metrics: Dict[str, Any], val_str: Dict[str, str]) -> 
         else:
             for prefix, val in parts.items():   # ペアの片方しか無い場合は、キーごとに個別の行として出す
                 lines.append((f"{prefix}[{ident}]", val))
+    for name, items in items_by_name.items():
+        lines.append((name, "  ".join(items)))
     return lines
 
 
